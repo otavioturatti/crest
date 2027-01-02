@@ -69,7 +69,7 @@ import { holdOpen, notchOpen, pinned, togglePin, useNotchState, visited, type No
 import { lang, t, type Language } from "../i18n";
 import { timer, useSecondTick } from "../features/timer/store";
 import { dueTasks } from "../features/todos/store";
-import { asks, chatPopping, popping } from "../features/notices/store";
+import { asks, chatPopping, popping, setChatRoom } from "../features/notices/store";
 import { powerRefused, powerTimer, powerWarning, refusalTold } from "../features/overview/store";
 import { POWER_TIMER_WARN_SHOW_MS } from "../features/overview/powerTimer";
 import { selectionPanelClears } from "../features/translate/card";
@@ -419,8 +419,9 @@ export function Notch() {
   const topValue = useSpringTop(top, transition, drag.dragging);
   const chat = chatPopping.use();
   const chatRoom = chatBubbleRoom(viewW, area.width, drag.offset, isNative) - 4;
-  const chatAllowed = status !== "open" && !side && !lineShape && !windowHidden && !hiddenForFullscreen && !editing && !focus && !drag.dragging;
+  const chatAllowed = status !== "open" && !side && !idleLine && !lineShape && !windowHidden && !hiddenForFullscreen && !editing && !focus && !drag.dragging;
   const chatFits = chatAllowed && chatBubbleSize(shape.h, chatRoom - shape.w / 2) !== null;
+  useLayoutEffect(() => setChatRoom(chatFits), [chatFits]);
   // The pet's nest stands beside the closed shape, its top a little below the shape's (topValue: as padding or margin, the shape's top).
   const pet = closedSettings.pet;
   const nestShown = !!pet.id && status !== "open" && !lineShape && !hiddenForFullscreen && !editing && !focus && !(pet.side === "right" && chatFits && chat);

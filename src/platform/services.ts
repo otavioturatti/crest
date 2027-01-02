@@ -17,7 +17,6 @@ import type { DrivesRaw } from "../features/system/storage";
 import type { RulesPayload } from "../features/window/model";
 import type { PartMessage } from "../features/notices/scriptParts";
 import type { Ask } from "../features/notices/asks";
-import { isChatApp, type ChatApp } from "../features/notices/chat.model";
 import type { PluginManifest } from "../features/plugins/model";
 import type { BarKey, ButtonBox, JumpList, TrayState, WindowList, WindowState } from "../features/taskbar/model";
 import type { AppBadge, Decor } from "../features/taskbar/decorModel";
@@ -2027,13 +2026,11 @@ export async function openMeetingLink(url: string): Promise<void> {
 /** A Windows attention signal has no message text. It complements, rather than replaces, the toast source. */
 export const chatAttention = {
   configure: (on: boolean): Promise<void> => isNative && !noWinApis ? invoke("chat_attention_configure", { on }) : Promise.resolve(),
-  open: (appId: ChatApp): Promise<boolean> => isNative && !noWinApis
-    ? invoke("chat_attention_open", { appId }).then(() => true, () => false)
+  open: (): Promise<boolean> => isNative && !noWinApis
+    ? invoke("chat_attention_open").then(() => true, () => false)
     : Promise.resolve(!isNative),
-  onSignal: async (handler: (app: ChatApp) => void): Promise<void> => {
-    if (isNative && !noWinApis) await listen<{ app: unknown }>("chat-attention://signal", ({ payload }) => {
-      if (isChatApp(payload.app)) handler(payload.app);
-    });
+  onSignal: async (handler: () => void): Promise<void> => {
+    if (isNative && !noWinApis) await listen("chat-attention://signal", handler);
   },
 };
 

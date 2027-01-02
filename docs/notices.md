@@ -13,6 +13,12 @@ Turn it on under **Settings → Notices → Live notices**. It is off by default
 
 The bar's **Unread** widget uses the same reading of Windows notifications: it counts, for the apps you pick, the notifications still in the notification centre, and keeps those numbers in memory only.
 
+### WeChat bubble on Windows
+
+Under **Live notices**, enable **WeChat bubble** to show the app icon beside the closed notch. Click it to bring the running WeChat window forward. A flashing window supplies the app identity alone. A matching Windows notification still goes to history, and repeated flashes are grouped.
+
+On a side edge, in line style or when the icon would not fit, Crest uses the usual notice in the notch. Quiet hours, presentation mode and app rules still apply. The bubble is off by default.
+
 ### How Crest reads Windows notifications
 
 Windows lets apps read the notifications in the action centre through its notification listener, after you allow it once (the **Allow access** button, or **Windows Settings → Privacy & security → Notifications**). The listener's "a notification arrived" event only reaches apps installed as a package, and Crest is a plain desktop program, so Crest watches a different signal: for every notification delivered to your account, Windows' push notification service writes an entry to the event log **Applications and Services Logs → Microsoft → Windows → PushNotification-Platform → Operational**. The entry holds the notification's number and the app's id. Crest subscribes to that log, filtered to your account, and reads that one notification through the listener. It checks that the notification belongs to the app the entry names, so an entry never brings up another app's text.

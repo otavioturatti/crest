@@ -1441,7 +1441,7 @@
  "Standard": "قياسي",
  "Geräumig": "فسيح",
  "Zu {name} konnte nicht gewechselt werden": "تعذّر الرجوع إلى {name}",
- "Kleine Blasen für WeChat und QQ": "فقاعات WeChat وQQ",
+ "WeChat-Blase": "فقاعة WeChat",
  "Zeigt das App-Symbol, wenn das Fenster blinkt": "يعرض أيقونة التطبيق عند وميض النافذة",
  "Skalierung": "التحجيم",
  "Zeichnet Crest größer, wie eine höhere Windows-Skalierung nur für Crest": "يرسم Crest أكبر، مثل تحجيم أعلى في Windows لـ Crest وحده",

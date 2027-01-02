@@ -1,18 +1,15 @@
+export const CHAT_ID = "chat:wechat";
 
-export const CHAT_APP_NAMES = { wechat: "微信", qq: "QQ" } as const;
-export type ChatApp = keyof typeof CHAT_APP_NAMES;
-export const isChatApp = (app: unknown): app is ChatApp => app === "wechat" || app === "qq";
-export const chatNoticeId = (app: ChatApp) => `chat:${app}`;
-export const chatAppFromId = (id: string): ChatApp | null => id === "chat:wechat" ? "wechat" : id === "chat:qq" ? "qq" : null;
+export function chatName(language: string): string {
+  return language.startsWith("zh") ? "微信" : "WeChat";
+}
 
-/** Match known app identities, rather than a substring that also matches WeCom or QQ Music. */
-export function chatAppFor(appId: string, name: string): ChatApp | null {
+/** Match the client itself, excluding WeCom, the input method and unrelated apps. */
+export function isWeChat(appId: string, name: string): boolean {
   const id = appId.trim().toLowerCase().split(/[\\/]/).at(-1) ?? "";
   const display = name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, "");
-  return chatAppFromId(id)
-    ?? (/^(?:tencent\.)?(?:wechat|weixin)(?:\.exe)?$/.test(id) || /^(?:微信|wechat|weixin)(?:\.exe)?$/.test(display) ? "wechat"
-      : /^(?:tencent\.)?qq(?:\.exe)?$/.test(id) || /^(?:腾讯)?qq(?:\.exe)?$/.test(display) ? "qq"
-      : null);
+  return id === CHAT_ID || /^(?:tencent\.)?(?:wechat|weixin)(?:\.exe)?$/.test(id)
+    || /^(?:微信|wechat|weixin)(?:\.exe)?$/.test(display);
 }
 
 export type ChatSource = "chat" | "windows";

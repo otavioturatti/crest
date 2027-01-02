@@ -36,7 +36,7 @@ function fakes(own: "notch" | "page", askNotch: (action: { kind: string; what: s
   const noticeSource = { readSound: async () => copy, pickSound: async () => ((copy = "[ping, edited]"), "ping.wav"), status: async () => ({}) };
   return {
     chatAttention: { configure: async () => {}, onSignal: async () => {} },
-    askNotch, settings, isNotchWindow: own === "notch",
+    askNotch, settings, isNotchWindow: own === "notch", lang: () => "en", noWinApis: false,
     updateSettings: (patch: (s: object) => object) => settings.set((s) => ({ ...s, ...patch(s) })),
     noticeSource: new Proxy(noticeSource, { get: (real, name) => real[name as keyof typeof real] ?? (async () => {}) }),
     playNotice: (sound: unknown) => own === "notch" && played.push(sound),
@@ -98,4 +98,48 @@ test("an app's notice plays its own sound, and Windows' sound goes off only for 
   notch.setAppSound("TEAMS", null);
   assert.deepEqual(await heard("teams"), ["ding"]);
   notch.dismissPop();
+});
+
+test("WeChat uses the normal card without room, upgrades one flash and respects mute", async () => {
+  const notices = { ...NOTICE_DEFAULTS, enabled: true, chatBubbles: true, apps: { weixin: "WeChat" } };
+  saved.set("settings", JSON.stringify({ notices, presentation: {} }));
+  const own = fakes("notch", () => {});
+  let arrive = (_: object) => {}, flash = () => {};
+  Object.assign(own.noticeSource, { onNotice: (handler: typeof arrive) => void (arrive = handler) });
+  Object.assign(own.chatAttention, { onSignal: async (handler: typeof flash) => void (flash = handler) });
+  Object.assign(globalThis, { wechat: own });
+  const notch = (await import(`${storeUrl}?wechat`)) as typeof import("./store");
+  const settled = () => new Promise((done) => setTimeout(done));
+  const toast = { source: "windows", appId: "weixin", appName: "WeChat", title: "T", body: "B", at: Date.now() };
+  notch.startNotices();
+  await settled();
+  notch.setChatRoom(false);
+  flash();
+  await settled();
+  assert.equal(notch.popping.get()?.appName, "WeChat");
+  assert.equal(notch.history.get().length, 0);
+  arrive(toast);
+  await settled();
+  assert.equal(notch.popping.get()?.body, "B");
+  assert.equal(notch.chatPopping.get(), null);
+  assert.equal(notch.history.get().length, 1);
+  notch.dismissPop();
+  arrive(toast);
+  await settled();
+  assert.equal(notch.popping.get()?.title, "T");
+  notch.dismissPop();
+  notch.setChatRoom(true);
+  arrive(toast);
+  await settled();
+  assert.equal(notch.popping.get(), null);
+  assert.equal(notch.chatPopping.get()?.title, "T");
+  notch.setChatRoom(false);
+  assert.equal(notch.chatPopping.get(), null);
+  assert.equal(notch.popping.get()?.title, "T");
+  notch.dismissPop();
+  notch.setAppRule("weixin", "mute");
+  arrive(toast);
+  await settled();
+  assert.equal(notch.popping.get(), null);
+  assert.equal(notch.chatPopping.get(), null);
 });

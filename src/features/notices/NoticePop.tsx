@@ -1,7 +1,9 @@
 import { t } from "../../i18n";
 import { openOn } from "../../notch/nav";
 import { isMac } from "../../platform/native";
-import { noticeSource } from "../../platform/services";
+import { CHAT_ID, isWeChat } from "./chat.model";
+import { WechatLogo } from "../../ui/iconset";
+import { chatAttention, noticeSource } from "../../platform/services";
 import { ICON_BOX, noticeCard } from "../../notch/row/NoticeCard";
 import { settings } from "../../settings/store";
 import { BrandLogo, brandColor, brandFor } from "../../ui/brands";
@@ -17,6 +19,7 @@ const LOGO = ICON_BOX, RING = 18;
 export function AppIcon({ n, size, rounded }: { n: Pick<Notice, "icon" | "appName">; size: number; rounded?: boolean }) {
   const corner = rounded ? "rounded-[8px]" : "rounded-[4px]";
   if (n.icon) return <img src={n.icon} alt="" width={size} height={size} className={`shrink-0 ${corner} object-contain`} draggable={false} />;
+  if ("appId" in n && n.appId === CHAT_ID) return <WechatLogo aria-hidden size={size} color="#09B95D" weight="fill" />;
   // A coding agent's question (crest-notify) has no logo of its own: its brand's, in the brand's colour.
   const brand = brandFor(n.appName);
   if (brand)
@@ -65,10 +68,12 @@ export function noticePop(n: Notice, max: number) {
       // notifications, a tray icon's balloon: issue #50), so those notices open the Notices page;
       // that page is a Windows tool, so a plugin's notice on a Mac opens nothing.
       onOpen:
-        n.source === "windows" && appOpens(n.appId)
+        n.source === "windows" && (n.appId === CHAT_ID || appOpens(n.appId))
           ? (e) => {
               e.stopPropagation();
-              void noticeSource.openApp(n.appId, n.at).then((opened) => {
+              const wechat = settings.get().notices.chatBubbles && isWeChat(n.appId, n.appName);
+              const open = wechat ? chatAttention.open() : noticeSource.openApp(n.appId, n.at);
+              void open.then((opened) => {
                 if (!opened) openOn("notices");
               });
               dismissPop();

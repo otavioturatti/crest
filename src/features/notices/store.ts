@@ -1,5 +1,6 @@
 import { noWinApis } from "../../platform/native";
-import { CHAT_APP_NAMES, chatAppFor, chatNoticeId, reconcileChatNotice, type ChatApp, type ChatSource } from "./chat.model";
+import { lang } from "../../i18n";
+import { CHAT_ID, chatName, isWeChat, reconcileChatNotice, type ChatSource } from "./chat.model";
 import { askNotch } from "../../lib/tauriTransport";
 import { isNotchWindow } from "../../lib/windowKind";
 import { createStore } from "../../lib/store";
@@ -107,50 +108,71 @@ async function moment(): Promise<Moment> {
   return { presenting: presentingNow(), now: d.getHours() * 60 + d.getMinutes(), fullscreen: fullscreen.get(), focus, focusMode: focusMode.get() };
 }
 
-export const chatPopping = createStore<{ app: ChatApp; id: string } | null>(null);
+export const chatPopping = createStore<Notice | null>(null);
 let chatTimer: number | undefined;
-const recent = new Map<ChatApp, { source: ChatSource; at: number }>();
+let roomForChat = false;
+let recent: { source: ChatSource; at: number } | undefined;
 
 function dismissChat() {
   window.clearTimeout(chatTimer);
   chatPopping.set(null);
 }
 
-export async function openChatBubble(app: ChatApp, id: string) {
-  const opened = await chatAttention.open(app);
+/** The notch owns the geometry. A notice that falls back to a card stays there even if the card resizes the notch. */
+export function setChatRoom(fits: boolean) {
+  roomForChat = fits;
+  const current = chatPopping.get();
+  if (current && !fits) {
+    dismissChat();
+    pop(current);
+  }
+}
+
+export async function openChatBubble(id: string) {
+  const opened = await chatAttention.open();
   if (chatPopping.get()?.id === id) dismissChat();
   return opened;
 }
 
-function chatAllowed(app: ChatApp, m: Moment) {
+function chatAllowed(m: Moment) {
   const s = settings.get().notices;
   if (!s.enabled || !s.chatBubbles || noWinApis || windowHidden || screen.get() === "hide") return false;
-  // Keep Windows ids intact for banner, sound and history rules. Respect every known alias.
-  return route(chatNoticeId(app), s, m) === "pop" && Object.entries(s.apps).every(([id, name]) =>
-    chatAppFor(id, name) !== app || route(id, s, m) === "pop");
+  // Respect the user's rules under both the shell and Windows toast identities.
+  return route(CHAT_ID, s, m) === "pop" && Object.entries(s.apps).every(([id, name]) =>
+    !isWeChat(id, name) || route(id, s, m) === "pop");
 }
 
-function showChat(app: ChatApp, source: ChatSource, m: Moment) {
-  if (!chatAllowed(app, m)) return;
+function showChat(n: Notice, source: ChatSource) {
   const at = Date.now();
-  const action = reconcileChatNotice(recent.get(app), source, at);
+  const action = reconcileChatNotice(recent, source, at);
   if (action === "ignore") return;
-  recent.set(app, { source, at });
-  if (action === "upgrade") return;
+  recent = { source, at };
+  if (action === "upgrade") {
+    // Keep the original deadline. A click may have already dismissed the flash.
+    if (popping.get()?.appId === CHAT_ID) popping.set(n);
+    else if (chatPopping.get()?.appId === CHAT_ID) chatPopping.set(n);
+    return;
+  }
   dismissChat();
-  chatPopping.set({ app, id: at + "-" + nextId++ });
+  if (!roomForChat) return pop(n);
+  chatPopping.set(n);
   chatTimer = window.setTimeout(dismissChat, POP_MS);
 }
 
-async function flash(app: ChatApp) {
-  const m = await moment();
-  const s = settings.get().notices;
-  if (!s.enabled || !s.chatBubbles) return;
-  if (!Object.entries(s.apps).some(([id, name]) => chatAppFor(id, name) === app)) {
-    const apps = rememberApp(s.apps, chatNoticeId(app), CHAT_APP_NAMES[app]);
-    updateSettings((cur) => ({ notices: { ...cur.notices, apps } }));
-  }
-  showChat(app, "chat", m);
+function flash() {
+  queue = queue.then(moment).then((m) => {
+    const s = settings.get().notices;
+    if (!s.enabled || !s.chatBubbles) return;
+    const appName = chatName(lang());
+    if (!Object.entries(s.apps).some(([id, name]) => isWeChat(id, name))) {
+      const apps = rememberApp(s.apps, CHAT_ID, appName);
+      updateSettings((cur) => ({ notices: { ...cur.notices, apps } }));
+    }
+    if (!chatAllowed(m)) return;
+    // The shell carries no message. A temporary app-only card never enters history.
+    const at = Date.now();
+    showChat({ appId: CHAT_ID, appName, source: "windows", title: "", body: "", at, id: at + "-" + nextId++ }, "chat");
+  }).catch(console.error);
 }
 
 function ingest(input: IncomingNotice, m: Moment) {
@@ -167,9 +189,10 @@ function ingest(input: IncomingNotice, m: Moment) {
   history.set((list) => addNotice(list, n, Date.now()));
   // The newest notice takes the closed notch; an update with the same replace key refreshes it there, without a sound.
   if (where === "pop") {
-    const chat = s.chatBubbles && !noWinApis && input.source === "windows" && chatAppFor(input.appId, input.appName);
-    if (chat) showChat(chat, "windows", m);
-    else pop(n);
+    if (s.chatBubbles && !noWinApis && n.source === "windows" && isWeChat(n.appId, n.appName)) {
+      if (!chatAllowed(m)) return;
+      showChat(n, "windows");
+    } else pop(n);
     if (!inPlace) playNoticeSound(soundFor(s, input.appId));
   }
 }
@@ -289,6 +312,7 @@ export function deleteNotice(id: string) {
   noticeSource.removeWindows(windowsIds(history.get().filter((n) => n.id === id)));
   history.set((list) => removeNotice(list, id));
   if (popping.get()?.id === id) dismissPop();
+  if (chatPopping.get()?.id === id) dismissChat();
 }
 
 /*
@@ -301,7 +325,9 @@ function forgetToasts(ids: number[]) {
     .then(() => {
       history.set((list) => removeToasts(list, ids));
       const shown = popping.get();
-      if (shown && !history.get().includes(shown)) dismissPop();
+      if (shown && shown.appId !== CHAT_ID && !history.get().includes(shown)) dismissPop();
+      const chat = chatPopping.get();
+      if (chat && chat.appId !== CHAT_ID && !history.get().includes(chat)) dismissChat();
     })
     .catch(console.error);
 }
@@ -312,6 +338,7 @@ export function clearHistory() {
   noticeSource.removeWindows(windowsIds(history.get()));
   history.set([]);
   dismissPop();
+  dismissChat();
 }
 
 /** Only writes the rule: the notch drops the notices of an app it hides (startNotices), whichever window set it. */
@@ -374,10 +401,13 @@ export function startNotices() {
       if (on) listen ??= chatAttention.onSignal(flash).catch(() => {});
       sync = sync.then(() => listen).then(() => chatAttention.configure(on)).catch(() => { active = false; });
     }
-    if (!on) recent.clear();
+    if (!on) recent = undefined;
     const chat = chatPopping.get();
-    if (chat) void moment().then((m) => {
-      if (chatPopping.get() === chat && !chatAllowed(chat.app, m)) dismissChat();
+    const card = popping.get();
+    if (chat || card?.appId === CHAT_ID) void moment().then((m) => {
+      if (chatAllowed(m)) return;
+      if (chat && chatPopping.get() === chat) dismissChat();
+      if (card?.appId === CHAT_ID && popping.get() === card) dismissPop();
     });
   };
   applyChat();

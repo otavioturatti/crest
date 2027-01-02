@@ -1,4 +1,4 @@
-//! Optional Windows attention signals from WeChat and QQ. A shell flash identifies a window, not a message.
+//! Optional Windows attention signals from WeChat. A shell flash identifies a window, not a message.
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::Path;
@@ -6,7 +6,6 @@ use std::sync::{mpsc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::{AppHandle, Emitter};
 use windows::core::{w, HSTRING};
@@ -20,7 +19,7 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, DispatchMessageW,
     GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
-    GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindowVisible, PostMessageW, PostQuitMessage,
+    GetWindowTextW, IsIconic, IsWindowVisible, PostMessageW, PostQuitMessage,
     RegisterClassW, RegisterShellHookWindow, RegisterWindowMessageW, ShowWindowAsync, GWL_EXSTYLE,
     GW_OWNER, MSG, SW_SHOW, WINDOWPLACEMENT, WM_APP, WM_DESTROY, WNDCLASSW, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW, WS_POPUP,
@@ -31,7 +30,7 @@ use crate::mixer::process_path;
 
 #[path = "chat_attention_model.rs"]
 mod model;
-use model::{ChatApp, FlashBursts};
+use model::FlashBursts;
 
 const CLASS_NAME: windows::core::PCWSTR = w!("CrestChatAttention");
 const HSHELL_FLASH: usize = 0x8006;
@@ -52,11 +51,6 @@ struct Listener {
     bursts: FlashBursts,
 }
 
-#[derive(Clone, Serialize)]
-struct Signal {
-    app: &'static str,
-}
-
 #[tauri::command]
 pub async fn chat_attention_configure(on: bool, app: AppHandle) -> Result<(), String> {
     crate::quick::blocking(move || {
@@ -72,36 +66,29 @@ pub async fn chat_attention_configure(on: bool, app: AppHandle) -> Result<(), St
 
 /// App identity is resolved again at click time. Only reuse an existing client.
 #[tauri::command]
-pub async fn chat_attention_open(app_id: String) -> Result<(), String> {
-    let id = ChatApp::from_key(&app_id).ok_or("unknown-chat")?;
-    crate::quick::blocking(move || resume(id)).await?
+pub async fn chat_attention_open() -> Result<(), String> {
+    crate::quick::blocking(resume).await?
 }
 
-fn resume(id: ChatApp) -> Result<(), String> {
-    let verified: HashSet<_> = chat_processes(id)?.into_iter()
-        .filter(|&pid| verified_process(pid) == Some(id))
-        .collect();
+fn resume() -> Result<(), String> {
+    let verified: HashSet<_> = chat_processes()?.into_iter().filter(|&pid| verified_process(pid)).collect();
     if verified.is_empty() {
         return Err("gone".into());
     }
-    let is_main = |hwnd| match id {
-        ChatApp::Wechat => wechat_window(hwnd),
-        ChatApp::Qq => normal_window(hwnd),
-    };
     let owns = |hwnd| verified.contains(&window_pid(hwnd));
     let main_in_front = || {
         let hwnd = unsafe { GetForegroundWindow() };
-        owns(hwnd) && unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() } && is_main(hwnd)
+        owns(hwnd) && unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() } && wechat_window(hwnd)
     };
     if main_in_front() {
         return Ok(());
     }
     let windows: Vec<_> = top_windows()
         .into_iter()
-        .filter(|&hwnd| owns(hwnd) && is_main(hwnd))
+        .filter(|&hwnd| owns(hwnd) && wechat_window(hwnd))
         .collect();
     let bring = |hwnd| {
-        owns(hwnd) && is_main(hwnd) && crate::taskbar::tasks::bring(hwnd).is_ok()
+        owns(hwnd) && wechat_window(hwnd) && crate::taskbar::tasks::bring(hwnd).is_ok()
             && wait_until(Duration::from_millis(150), main_in_front)
     };
     for &hwnd in &windows {
@@ -110,16 +97,16 @@ fn resume(id: ChatApp) -> Result<(), String> {
         }
     }
     // A real tray callback lets the client restore itself, even while its icon is in the overflow.
-    if crate::taskbar::tray::open_chat(&verified, |pid| verified_process(pid) == Some(id)).is_ok()
+    if crate::taskbar::tray::open_chat(&verified, verified_process).is_ok()
         && wait_until(Duration::from_millis(450), main_in_front)
     {
         return Ok(());
     }
     // If Crest isn't mirroring the tray, a positively identified and unambiguous WeChat main window can still be restored.
     // Never show an arbitrary Qt window (the login screen and other auxiliary windows can belong to the same process).
-    if let (ChatApp::Wechat, [hwnd]) = (id, windows.as_slice()) {
+    if let [hwnd] = windows.as_slice() {
         if owns(*hwnd)
-            && is_main(*hwnd)
+            && wechat_window(*hwnd)
             && (shown(*hwnd)
                 || (unsafe { ShowWindowAsync(*hwnd, SW_SHOW) }.as_bool()
                     && wait_until(Duration::from_millis(240), || owns(*hwnd) && shown(*hwnd))))
@@ -145,7 +132,7 @@ fn wait_until(timeout: Duration, ready: impl Fn() -> bool) -> bool {
 }
 
 /// A client can be running without a taskbar window or a tray icon Crest knows about.
-fn chat_processes(id: ChatApp) -> Result<HashSet<u32>, String> {
+fn chat_processes() -> Result<HashSet<u32>, String> {
     let mut session = 0;
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) }
         .map_err(|_| "chat-running")?;
@@ -163,7 +150,7 @@ fn chat_processes(id: ChatApp) -> Result<HashSet<u32>, String> {
         .values()
         .filter_map(|process| {
             let name = process.name().to_str()?;
-            if ChatApp::from_exe(name) != Some(id) {
+            if !model::wechat_exe(name) {
                 return None;
             }
             let pid = process.pid().as_u32();
@@ -177,15 +164,6 @@ fn chat_processes(id: ChatApp) -> Result<HashSet<u32>, String> {
 
 fn shown(hwnd: HWND) -> bool {
     unsafe { IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() }
-}
-
-fn normal_window(hwnd: HWND) -> bool {
-    unsafe {
-        shown(hwnd)
-            && GetWindow(hwnd, GW_OWNER).is_err()
-            && (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) == 0
-            && GetWindowTextLengthW(hwnd) > 0
-    }
 }
 
 fn wechat_window(hwnd: HWND) -> bool {
@@ -217,14 +195,13 @@ fn wechat_window(hwnd: HWND) -> bool {
     }
 }
 
-fn verified_process(pid: u32) -> Option<ChatApp> {
-    identify(&process_path(pid)?)
+fn verified_process(pid: u32) -> bool {
+    process_path(pid).is_some_and(|path| identify(&path).is_some())
 }
 
-fn identify(path: &str) -> Option<ChatApp> {
+fn identify(path: &str) -> Option<()> {
     let exe = Path::new(path);
-    let app = ChatApp::from_exe(exe.file_name()?.to_str()?)?;
-    if !exe.is_absolute() {
+    if !exe.is_absolute() || !model::wechat_exe(exe.file_name()?.to_str()?) {
         return None;
     }
     // Match both the executable name and Tencent's product metadata; a label or executable name alone is insufficient.
@@ -257,9 +234,9 @@ fn identify(path: &str) -> Option<ChatApp> {
         let company = read("CompanyName").unwrap_or_default();
         let company = company.trim();
         if (company.to_ascii_lowercase().starts_with("tencent") || company.starts_with("腾讯"))
-            && read("ProductName").is_some_and(|name| app.matches_product(&name))
+            && read("ProductName").is_some_and(|name| model::wechat_product(&name))
         {
-            return Some(app);
+            return Some(());
         }
     }
     None
@@ -355,15 +332,13 @@ unsafe extern "system" fn wndproc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
     } else if flash {
         let pid = window_pid(HWND(lp.0 as _));
-        if pid != 0 && pid != window_pid(unsafe { GetForegroundWindow() }) {
-            if let Some(app) = verified_process(pid) {
-                let emit = STATE.with_borrow_mut(|state| {
-                    let state = state.as_mut()?;
-                    state.bursts.first(app, Instant::now()).then(|| state.app.clone())
-                });
-                if let Some(handle) = emit {
-                    let _ = handle.emit_to("notch", SIGNAL, Signal { app: app.key() });
-                }
+        if pid != 0 && pid != window_pid(unsafe { GetForegroundWindow() }) && verified_process(pid) {
+            let emit = STATE.with_borrow_mut(|state| {
+                let state = state.as_mut()?;
+                state.bursts.first(Instant::now()).then(|| state.app.clone())
+            });
+            if let Some(handle) = emit {
+                let _ = handle.emit_to("notch", SIGNAL, ());
             }
         }
     }

@@ -20,7 +20,6 @@
 // Linux has no pointer to poll (linux/input.rs sets the window's input shape instead), so the polling half of this file is not used there.
 #![cfg_attr(target_os = "linux", allow(dead_code))]
 
-#[cfg(windows)]
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
@@ -97,8 +96,8 @@ pub struct HitState {
     rect: Mutex<HitRect>,
     /// The pet's nest, while it shows.
     pet: Mutex<Option<HitRect>>,
-    // Two independent surfaces outside the shape. Neither should trigger hover-open.
-    accessories: Mutex<[Option<HitRect>; 2]>,
+    /// Only visible overlays have a hit region. They take clicks without opening the notch.
+    overlays: Mutex<HashMap<String, Overlay>>,
     /// While true (e.g. typing), the window stays clickable.
     pinned: Mutex<bool>,
     /// Set after show(): reapply click-through on the next poll.
@@ -138,7 +137,7 @@ impl HitState {
         let zoom = self.zoom();
         let mut zones = vec![self.rect.lock().unwrap().logical(zoom)];
         zones.extend(self.pet.lock().unwrap().map(|p| p.logical(zoom)));
-        zones.extend(self.accessories.lock().unwrap().iter().flatten().map(|p| p.logical(zoom)));
+        zones.extend(self.overlays.lock().unwrap().values().map(|p| p.rect.logical(zoom)));
         Some(zones)
     }
 
@@ -163,13 +162,32 @@ pub fn set_hit_rect(rect: HitRect, window: WebviewWindow, state: State<'_, HitSt
     apply_zones(&window, &state);
 }
 
+#[derive(Deserialize)]
+pub struct Overlay {
+    #[serde(flatten)]
+    rect: HitRect,
+    radius: f64,
+}
+
+impl Overlay {
+    fn contains(&self, x: f64, y: f64) -> bool {
+        let b = self.rect;
+        let r = self.radius.clamp(0.0, b.w.min(b.h) / 2.0);
+        let dx = (x - b.x - b.w / 2.0).abs() - (b.w / 2.0 - r);
+        let dy = (y - b.y - b.h / 2.0).abs() - (b.h / 2.0 - r);
+        dx.max(0.0).powi(2) + dy.max(0.0).powi(2) <= r * r
+    }
+}
+
 #[tauri::command]
-pub fn set_accessory_rect(slot: usize, rect: Option<HitRect>, window: WebviewWindow, state: State<'_, HitState>) {
-    let valid = |r: &HitRect| [r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) && r.w > 0.0 && r.h > 0.0;
+pub fn set_overlay_rect(id: String, rect: Option<Overlay>, window: WebviewWindow, state: State<'_, HitState>) {
     {
-        let mut zones = state.accessories.lock().unwrap();
-        let Some(zone) = zones.get_mut(slot) else { return };
-        *zone = rect.filter(valid);
+        let mut overlays = state.overlays.lock().unwrap();
+        if let Some(zone) = rect.filter(|zone| zone.rect.w > 0.0 && zone.rect.h > 0.0) {
+            overlays.insert(id, zone);
+        } else {
+            overlays.remove(&id);
+        }
     }
     apply_zones(&window, &state);
 }
@@ -534,9 +552,12 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             // Edge distance to the nearest hit zone, the other windows' too; a held button keeps the fast poll (drags,
             // triple click in focus mode).
             let pet = *state.pet.lock().unwrap();
-            let [preview, bubble] = *state.accessories.lock().unwrap();
-            let near = [pet, preview, bubble].into_iter().flatten()
-                .fold(rect.distance(x, y).min(zoned_near), |d, p| d.min(p.distance(x, y)));
+            let near = rect.distance(x, y).min(pet.map_or(f64::INFINITY, |p| p.distance(x, y))).min(zoned_near);
+            let (near, on_overlay) = {
+                let overlays = state.overlays.lock().unwrap();
+                let near = overlays.values().map(|p| p.rect.distance(x, y)).fold(near, f64::min);
+                (near, overlays.values().any(|p| p.contains(x, y)))
+            };
             far = !dragging && !was_down && near > FAR;
 
             if passthrough {
@@ -578,14 +599,9 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             let (inside, on_pet) =
                 if (inside || on_pet) && (crate::display::covered(hwnd) || (dragging && window_moving())) { (false, false) } else { (inside, on_pet) };
             let held = *state.pinned.lock().unwrap();
-            let on_accessory = preview.is_some_and(|p| p.contains(x, y)) || bubble.is_some_and(|b| {
-                let dx = 2.0 * (x - b.x) / b.w - 1.0;
-                let dy = 2.0 * (y - b.y) / b.h - 1.0;
-                dx * dx + dy * dy <= 1.0
-            });
             #[cfg(windows)]
-            let on_accessory = on_accessory && !crate::display::covered(hwnd) && !(dragging && window_moving());
-            let ignore = !inside && !on_pet && !on_accessory && !held;
+            let on_overlay = on_overlay && !crate::display::covered(hwnd) && !(dragging && window_moving());
+            let ignore = !inside && !on_pet && !on_overlay && !held;
             // The app in front is noted as the pointer comes on, and followed while it rests there: a pinned notch pastes into the one
             // in front by then. Not while the page holds the notch open: Windows Hello's dialog is in front then.
             let came = (on_pet && !last_on_pet) || (inside && last_inside != Some(true));
@@ -601,7 +617,7 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             // Only call on change: every call goes through the event loop.
             if last_ignore != Some(ignore) {
                 #[cfg(windows)]
-                let_through(&window, hwnd, ignore, last_ignore, inside || on_pet || on_accessory);
+                let_through(&window, hwnd, ignore, last_ignore, inside || on_pet || on_overlay);
                 #[cfg(not(windows))]
                 let _ = window.set_ignore_cursor_events(ignore);
                 last_ignore = Some(ignore);
