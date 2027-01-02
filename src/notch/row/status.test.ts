@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STATUS, airplaneAlert, btAlert, btIcon, chargedAlert, clipAlert, ddcRead, displayAlert, focusAlert, heldBack, levelAlert, lockAlert, mergeSeed, micAlert, modeAlert, netAlert, osdArmed, osdHidden, outputAlert, powerAlert, saverAlert, upgradePlugAlert } from "./status.ts";
+import { STATUS, airplaneAlert, btAlert, btIcon, chargedAlert, clipAlert, ddcRead, displayAlert, focusAlert, heldBack, levelAlert, lockAlert, mergeSeed, micAlert, modeAlert, netAlert, osdArmed, osdHidden, outputAlert, powerAlert, saverAlert, upgradePlugAlert, PLUG_MS, plugFirst, type PowerState } from "./status.ts";
 
 const tr = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, x) => String(v[x]));
 const s = (ac: boolean, percent: number | null, battery = true, charging = ac) => ({ ac, percent, battery, charging });
@@ -280,4 +280,44 @@ test("display: a monitor with its refresh rate, gone, or the laptop's own screen
   assert.deepEqual(displayAlert({ name: "DELL U2720Q", hz: null, connected: false, builtin: false }, tr), { kind: "display", icon: "monitor", text: "DELL U2720Q · Getrennt", tone: "normal", off: true });
   assert.equal(displayAlert({ name: "", hz: 120, connected: true, builtin: true }, tr).text, "Eingebauter Bildschirm · 120 Hz");
   assert.equal(displayAlert({ name: " ", hz: null, connected: true, builtin: false }, tr).text, "Bildschirm");
+});
+
+test("a battery just plugged in counts as charging until Windows says so, for 10 s at most (#335)", (ctx) => {
+  ctx.mock.timers.enable({ apis: ["setTimeout"] });
+  const at = (ac: boolean, charging = false, percent: number | null = 64, battery = true) => ({ ac, percent, battery, charging });
+  let shown: PowerState | null = null;
+  const draw = plugFirst((p) => (shown = p));
+  const hear = (p: PowerState) => (shown = draw(p)).charging;
+  // Crest starts with the charger in and the battery held at its limit.
+  assert.equal(hear(at(true)), false);
+  assert.equal(hear(at(false)), false);
+  assert.equal(hear(at(true)), true);
+  // The same reading again (Stato and the Microphone widget both listen), or a new percentage: still only assumed.
+  assert.equal(hear(at(true, false, 65)), true);
+  ctx.mock.timers.tick(PLUG_MS - 1);
+  assert.deepEqual(shown, at(true, true, 65));
+  // Windows never said it charges: a charge limit, the bolt goes.
+  ctx.mock.timers.tick(1);
+  assert.deepEqual(shown, at(true, false, 65));
+  assert.equal(hear(at(true)), false);
+  // It says so: the bolt stays past the 10 s, and goes as soon as the charge ends.
+  hear(at(false));
+  hear(at(true));
+  assert.equal(hear(at(true, true)), true);
+  ctx.mock.timers.tick(PLUG_MS);
+  assert.deepEqual(shown, at(true, true));
+  assert.equal(hear(at(true)), false);
+  // Out again at once; in again, the 10 s start over.
+  hear(at(false));
+  hear(at(true));
+  ctx.mock.timers.tick(PLUG_MS - 1);
+  assert.equal(hear(at(false)), false);
+  assert.equal(hear(at(true)), true);
+  ctx.mock.timers.tick(PLUG_MS - 1);
+  assert.deepEqual(shown, at(true, true));
+  // Full, or no battery at all: nothing to charge.
+  hear(at(false, false, 100));
+  assert.equal(hear(at(true, false, 100)), false);
+  hear(at(false, false, null, false));
+  assert.equal(hear(at(true, false, null, false)), false);
 });

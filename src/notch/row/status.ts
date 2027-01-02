@@ -25,6 +25,34 @@ export interface StatusAlert {
   /** A power alert's battery, drawn as Stato draws it (glyphs.tsx BatteryGlyph) in place of the icon. */
   charge?: { percent: number | null; charging: boolean };
 }
+
+/** How long a battery just plugged in counts as charging without Windows' word, which can take 5 or 6 s (#335); then a charge limit shows as one. */
+export const PLUG_MS = 10_000;
+
+/**
+ * The bar's battery draws each reading as this returns it. Windows says at once that the charger is in and only later that the battery
+ * charges: until then, or for PLUG_MS, a battery just plugged in counts as charging, unless it is full. `settled` gets the reading as it
+ * is when PLUG_MS ends first. The alerts keep Windows' own word.
+ */
+export function plugFirst(settled: (p: PowerState) => void): (next: PowerState) => PowerState {
+  let last: PowerState | null = null;
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  return (next) => {
+    const came = last?.ac === false && next.ac;
+    last = next;
+    if (came || !next.ac || next.charging) {
+      clearTimeout(wait);
+      wait = undefined;
+    }
+    if (came && next.battery && !next.charging && next.percent !== 100)
+      wait = setTimeout(() => {
+        wait = undefined;
+        settled(last!);
+      }, PLUG_MS);
+    return wait === undefined ? next : { ...next, charging: true };
+  };
+}
+
 /** Which low-battery levels already fired in this discharge. */
 export interface LowBattery { warned20: boolean; warned10: boolean }
 type Tr = (de: string, vars?: Record<string, string | number>) => string;

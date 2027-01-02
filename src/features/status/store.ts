@@ -12,7 +12,7 @@ import { presentingNow } from "../privacy/store";
 import { t } from "../../i18n";
 import {
   INDICATORS, STATUS, airplaneAlert, btAlert, chargedAlert, clipAlert, ddcRead, displayAlert, focusAlert, heldBack, levelAlert, lockAlert, micAlert, modeAlert, netAlert, osdArmed, osdHidden,
-  outputAlert, powerAlert, saverAlert, upgradePlugAlert, mergeSeed, type Charge, type LowBattery, type PowerState, type StatusAlert,
+  outputAlert, plugFirst, powerAlert, saverAlert, upgradePlugAlert, mergeSeed, type Charge, type LowBattery, type PowerState, type StatusAlert,
 } from "../../notch/row/status";
 
 /** After the last indicator, the window a rule or the hide shortcut keeps hidden goes again once the HUD has shrunk away (springs.close). */
@@ -32,8 +32,9 @@ const NET_AFTER_AIRPLANE_MS = 8000;
 /** The status alert on screen, for STATUS.showMs; a new one replaces it. */
 export const statusAlert = createStore<StatusAlert | null>(null);
 
-/** The power state as sysevents.rs last told it, null until then; the glass reads its `saver` (src/notch/glass). */
+/** The power state as the bar's Battery widget draws it (`plugFirst`), null until sysevents.rs tells it; the glass reads its `saver` (src/notch/glass). */
 export const powerState = createStore<PowerState | null>(null);
+const drawn = plugFirst(powerState.set);
 
 let started = false;
 
@@ -118,7 +119,7 @@ export function startStatusWatch() {
   const seed = (s: StatusSeed) => {
     if (s.power && !power) powerAlert(null, s.power, low, t);
     ({ power, online, devices } = mergeSeed({ power, online, devices }, s));
-    powerState.set(power);
+    powerState.set(power && drawn(power));
   };
   status.on({
     seed,
@@ -127,7 +128,7 @@ export function startStatusWatch() {
       const alert = powerAlert(power, next, low, t), saver = saverAlert(power, next, t), charged = chargedAlert(power, next, charge, now, t);
       if (power && power.ac !== next.ac) chargerAt = now;
       power = next;
-      powerState.set(next);
+      powerState.set(drawn(next));
       const alerts = settings.get().closed.statusAlerts;
       // One alert per reading: the charger or the battery first, then Energy saver (which can switch on with the 20 % warning), then an in-place plug upgrade or a charged battery.
       if (show(alert, alerts.power)) return;

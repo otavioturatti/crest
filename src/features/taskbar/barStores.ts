@@ -57,7 +57,7 @@ export interface BarFeed {
   netSpark: { down: (number | null)[]; up: (number | null)[] };
   /** The three busiest apps for the Top apps widget, busiest first (systemWidgets.ts topApp); fewer while fewer are known. */
   topApps: TopApp[];
-  /** The power state as Windows last told the notch (status/store.ts powerState), for the battery widget. */
+  /** The power state as the battery widget draws it (status/store.ts powerState). */
   power: PowerState | null;
   /** Today and the next 3 days with the place's UTC offset, sent only while the weather's version is "details", "forecast" or "sun". */
   weatherDays: Pick<Forecast, "daily" | "offset"> | null;
