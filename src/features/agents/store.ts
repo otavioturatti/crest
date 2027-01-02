@@ -24,7 +24,7 @@ export interface AgentsState {
 
 export const agents = createStore<AgentsState>({ sessions: [], skipped: 0, waits: new Map(), error: null, loading: false, updatedAt: null });
 
-/** Mounted views: the tool is on screen, so the notch is open. Nothing is read otherwise. */
+/** The Agents page and opt-in closed notch share a single reader. */
 let viewers = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inFlight: Promise<void> | null = null;
@@ -64,7 +64,9 @@ export function refreshAgents(): Promise<void> {
 /** The window is hidden (the hide shortcut or an app rule) while the notch is still open on this tool. */
 let hidden = false;
 
-let previousEmpty = false;
+let foreground = 0;
+let previous: readonly AgentSession[] | null = null;
+let delay = 0;
 
 function paused() {
   const { locked, asleep } = liveSession.get();
@@ -77,30 +79,29 @@ async function poll() {
   if (paused() || timer) return;
   const { sessions, error } = agents.get();
   if (error && GIVE_UP.has(error)) return;
-  const empty = !error && sessions.length === 0;
-  const interval = nextPollMs(previousEmpty, empty);
-  previousEmpty = empty;
+  delay = nextPollMs(error ? null : previous, sessions, delay, foreground === 0);
+  previous = error ? null : sessions;
   timer = setTimeout(() => {
     timer = null;
     void poll();
-  }, interval);
+  }, delay);
 }
 
 /** The refresh button: read now, and go on polling after a CLI that was missing has turned up. */
 export function refreshAgentsNow() {
   if (timer) clearTimeout(timer);
   timer = null;
-  previousEmpty = false;
+  previous = null;
   void poll();
 }
 
 /** Read immediately on open and resume. A lock or sleep stops even a still-mounted view. */
-export function useAgentsViewer() {
+export function useAgentsViewer(enabled = true, background = false) {
   useEffect(() => {
-    if (viewers++ === 0) {
-      hidden = false;
-      refreshAgentsNow();
-    }
+    if (!enabled) return;
+    if (++viewers === 1) hidden = false;
+    if (!background) foreground++;
+    if (viewers === 1 || !background) refreshAgentsNow();
     let stopped = paused();
     const visibility = () => {
       const next = paused();
@@ -116,10 +117,11 @@ export function useAgentsViewer() {
     return () => {
       offSession();
       off();
+      if (!background) foreground--;
       if (--viewers === 0 && timer) {
         clearTimeout(timer);
         timer = null;
       }
     };
-  }, []);
+  }, [enabled, background]);
 }

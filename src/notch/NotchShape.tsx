@@ -8,6 +8,7 @@ import { GlassLayer, type GlassMode } from "./glass/GlassLayer";
 export const ShapeHeight = createContext<{ h: MotionValue<number>; target: number } | null>(null);
 
 interface Props {
+  preview?: ReactNode;
   geometry: NotchGeometry;
   transition: Transition;
   /** Shadow only when the notch "floats" over content (open). */
@@ -42,7 +43,8 @@ interface Props {
  * re-render per frame. Animations are interruptible and keep their velocity
  * (important when hovering in and out quickly).
  */
-export function NotchShape({ geometry, transition, elevated, edge = "top", thin = false, glass = "off", look = "panel", top, hangs, hud = false, plus = false, fill, children }: Props) {
+export function NotchShape(props: Props) {
+  const { geometry, transition, elevated, edge = "top", thin = false, glass = "off", look = "panel", top, hangs, hud = false, plus = false, fill, children } = props;
   const w = useMotionValue(geometry.w);
   const h = useMotionValue(geometry.h);
   const r = useMotionValue(geometry.r);
@@ -126,6 +128,7 @@ export function NotchShape({ geometry, transition, elevated, edge = "top", thin 
             "radial-gradient(circle farthest-side at 100% 100%, transparent calc(100% - 0.75px), var(--shape) 100%)",
         }}
       />
+      {props.preview}
       {showShadow && (
         <motion.div
           aria-hidden
