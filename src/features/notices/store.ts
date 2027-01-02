@@ -136,7 +136,7 @@ export async function openChatBubble(id: string) {
 
 function chatAllowed(m: Moment) {
   const s = settings.get().notices;
-  if (!s.enabled || !s.chatBubbles || noWinApis || windowHidden || screen.get() === "hide") return false;
+  if (!s.enabled || !s.chatBubbles || noWinApis) return false;
   // Respect the user's rules under both the shell and Windows toast identities.
   return route(CHAT_ID, s, m) === "pop" && Object.entries(s.apps).every(([id, name]) =>
     !isWeChat(id, name) || route(id, s, m) === "pop");
@@ -413,7 +413,6 @@ export function startNotices() {
   applyChat();
   settings.subscribe(applyChat);
   focusMode.subscribe(applyChat);
-  screen.subscribe(applyChat);
   refreshStatus();
   // A notice on screen goes as soon as presentation mode starts or an app goes fullscreen; open questions go when presenting starts.
   const hideWhenPresenting = () => {

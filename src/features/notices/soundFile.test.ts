@@ -143,3 +143,31 @@ test("WeChat uses the normal card without room, upgrades one flash and respects 
   assert.equal(notch.popping.get(), null);
   assert.equal(notch.chatPopping.get(), null);
 });
+
+test("a WeChat notice sounds while the notch is hidden, as every other app's does", async () => {
+  const notices = { ...NOTICE_DEFAULTS, enabled: true, chatBubbles: true, sound: "ding", apps: { weixin: "WeChat", mail: "Mail" } };
+  saved.set("settings", JSON.stringify({ notices, presentation: {} }));
+  const own = fakes("notch", () => {});
+  let arrive = (_: object) => {}, hide = (_: boolean) => {};
+  Object.assign(own.noticeSource, { onNotice: (handler: typeof arrive) => void (arrive = handler) });
+  Object.assign(own.windowShell, { onHidden: (handler: typeof hide) => void (hide = handler) });
+  Object.assign(globalThis, { hidden: own });
+  const notch = (await import(`${storeUrl}?hidden`)) as typeof import("./store");
+  const heard = async (appId: string, appName: string) => {
+    played.length = 0;
+    arrive({ source: "windows", appId, appName, title: "T", body: "B", at: Date.now() });
+    await new Promise((done) => setTimeout(done));
+    return [...played];
+  };
+  notch.startNotices();
+  // Hidden by the shortcut, then by an app rule.
+  hide(true);
+  assert.deepEqual([await heard("mail", "Mail"), await heard("weixin", "WeChat")], [["ding"], ["ding"]]);
+  hide(false);
+  own.screen.set("hide");
+  assert.deepEqual(await heard("weixin", "WeChat"), ["ding"]);
+  // Muted under the bubble's own name, it stays silent under Windows' too.
+  notch.setAppRule("chat:wechat", "mute");
+  assert.deepEqual(await heard("weixin", "WeChat"), []);
+  notch.dismissPop();
+});
