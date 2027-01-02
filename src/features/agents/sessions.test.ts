@@ -192,9 +192,20 @@ test("a span in days, hours and minutes", () => {
   assert.deepEqual(spanParts(-5 * MIN), { d: 0, h: 0, m: 0 });
 });
 
-test("only consecutive empty readings slow down the Agents view", () => {
-  assert.equal(nextPollMs(false, true), 10_000);
-  assert.equal(nextPollMs(true, true), 30_000);
-  assert.equal(nextPollMs(true, false), 10_000);
-  assert.equal(nextPollMs(false, false), 10_000);
+test("only the background reader backs off on stable sessions, and a changed or waiting row restores 10 s", () => {
+  const live = ok('[{"id":"a","status":"busy"}]').sessions;
+  const next = ok('[{"id":"b","status":"busy"}]').sessions;
+  const done = ok('[{"id":"a","status":"idle"}]').sessions;
+  const wait = ok('[{"id":"a","status":"waiting"}]').sessions;
+  assert.equal(nextPollMs(null, live, 0, true), 10_000);
+  assert.equal(nextPollMs(live, live, 10_000, true), 20_000);
+  assert.equal(nextPollMs(live, live, 20_000, true), 30_000);
+  assert.equal(nextPollMs(live, live, 30_000, true), 30_000);
+  assert.equal(nextPollMs(live, live, 30_000, false), 10_000);
+  assert.equal(nextPollMs(live, next, 30_000, true), 10_000);
+  assert.equal(nextPollMs(live, done, 30_000, true), 10_000);
+  assert.equal(nextPollMs(wait, wait, 30_000, true), 10_000);
+  assert.equal(nextPollMs(null, [], 30_000, true), 10_000);
+  assert.equal(nextPollMs([], [], 10_000, false), 30_000);
+  assert.equal(nextPollMs([], live, 30_000, true), 10_000);
 });

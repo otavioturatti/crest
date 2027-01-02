@@ -159,7 +159,21 @@ export function spanParts(ms: number): { d: number; h: number; m: number } {
   return { d: Math.floor(min / 1440), h: Math.floor((min % 1440) / 60), m: min % 60 };
 }
 
-/** Only back off after two successful empty lists. A waiting or idle session still needs updates. */
-export function nextPollMs(previousEmpty: boolean, empty: boolean): number {
-  return previousEmpty && empty ? 30_000 : 10_000;
+const NORMAL_POLL = 10_000;
+
+/** Back off only the background reader. Status changes and outstanding requests need a prompt recheck. */
+export function nextPollMs(previous: readonly AgentSession[] | null, current: readonly AgentSession[], lastDelay: number, background: boolean): number {
+  if (!previous || previous.length !== current.length) return NORMAL_POLL;
+  if (current.length === 0) return 30_000;
+  if (!background || current.some((s) => s.phase === "waiting")) return NORMAL_POLL;
+  // parseAgents sorts rows. A new session or turn should reset the interval even when the row count is unchanged.
+  const stable = current.every((s, index) => {
+    const old = previous[index];
+    return old.key === s.key && old.startedAt === s.startedAt && old.status === s.status && old.state === s.state && old.waitingFor === s.waitingFor;
+  });
+  return stable ? Math.min(30_000, lastDelay + NORMAL_POLL) : NORMAL_POLL;
 }
+
+export type AgentSource = "claude";
+export const AGENT_NAMES = { claude: "Claude Code" };
+export const agentLogo = (source: AgentSource) => source;
