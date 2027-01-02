@@ -13,13 +13,14 @@ type ChatNotice = { id: string };
 const CLICK_AT = 0.74;
 const FAILURE_MS = 2200;
 
-export function ChatBubble({ notice, width, height, room, edge, top }: {
+export function ChatBubble({ notice, width, height, room, edge, top, glass }: {
   notice: ChatNotice | null;
   width: MotionValue<number>;
   height: MotionValue<number>;
   room: number;
   edge: Edge;
   top: MotionValue<number>;
+  glass: boolean;
 }) {
   const reduced = useReducedMotion() === true;
   const [last, setLast] = useState<ChatNotice | null>(null);
@@ -91,7 +92,7 @@ export function ChatBubble({ notice, width, height, room, edge, top }: {
     <div data-chat-bubble className="pointer-events-none absolute left-full top-1/2">
       {shown && (
         <>
-          <svg aria-hidden width="1" height="1" className="absolute top-0 left-0 overflow-visible" fill="var(--notch-closed)">
+          <svg aria-hidden width="1" height="1" className="absolute top-0 left-0 overflow-visible" fill={glass ? "var(--glass-tint)" : "var(--notch-closed)"}>
             <motion.path d={bridge} opacity={bridgeOpacity} />
             <motion.circle cx={centre} cy={0} r={radius} />
           </svg>

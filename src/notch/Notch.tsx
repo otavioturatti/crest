@@ -809,7 +809,9 @@ export function Notch() {
           hud={hud && themes.glassAlerts}
           plus={plusDock}
           accessory={(width, height) => chatAllowed && (
-            <ChatBubble notice={chatFits ? chat : null} width={width} height={height} room={chatRoom} edge={edge} top={topValue} />
+            <div data-theme-ink className="contents" style={{ ...closedInk, ...closedGlass }}>
+              <ChatBubble notice={chatFits ? chat : null} width={width} height={height} room={chatRoom} edge={edge} top={topValue} glass={!!closedGlass} />
+            </div>
           )}
         >
           {/* The closed parts keep the dark tokens on the black notch whatever the theme (src/features/themes), and their order on screen in any language. */}
