@@ -735,6 +735,43 @@ test("a phrase stuck to other characters is not a date", () => {
   ]);
 });
 
+test("a weekday in front of a date is part of it", () => {
+  const nov30 = at(2026, 11, 30, 9);
+  const dec4 = at(2026, 12, 4, 9);
+  table([
+    ["Monday 30 November", nov30],
+    ["monday, november 30th", nov30],
+    ["monday the 30th of november", nov30],
+    ["Monday, November 30, 2026", nov30],
+    ["5pm monday 30 november", at(2026, 11, 30, 17)],
+    ["monday 30 november evening at 1", at(2026, 12, 1, 1)],
+    ["friday 1 january", at(2027, 1, 1, 9)],
+    ["next monday 30 november", nov30],
+    ["venerdì 4 dicembre", dec4],
+    ["venerdì il 4 dicembre", dec4],
+    ["venerdì prossimo 4 dicembre", dec4],
+    ["on sat 5 dec", at(2026, 12, 5, 9)],
+  ]);
+  const rows: [string, number, string][] = [
+    ["dentist Monday 30 November at 5pm", at(2026, 11, 30, 17), "dentist"],
+    ["dentista venerdì 4 dicembre alle 17", at(2026, 12, 4, 17), "dentista"],
+    // A short name with nothing in front is still only a word.
+    ["dinner sat 5 dec", at(2026, 12, 5, 9), "dinner sat"],
+    // Two dates, not one: the first counts.
+    ["away monday until 30 november", at(2026, 11, 9, 9), "away until 30 november"],
+    ["friday 5 people", at(2026, 11, 6, 9), "5 people"],
+  ];
+  for (const [text, want, left] of rows) {
+    assert.equal(due(text), want, `${text}: got ${fmt(due(text))}`);
+    assert.equal(title(text), left, text);
+  }
+  // The two do not agree, so one of them is wrong, and the time is not read on its own either.
+  none(["tuesday 30 november", "dentist tuesday 30 november at 5pm", "monday 30 november 2027", "venerdì 5 dicembre", "on sat 4 dec"]);
+  // The rules for the date hold: gone by, not next year's, or not a date at all.
+  none(["wednesday 4 november", "tuesday 3 november", "thursday 15 october", "monday 31 november"]);
+  assert.equal(due("wednesday 4 november 5pm"), at(2026, 11, 4, 17));
+});
+
 test("a date written two ways at once", () => {
   // "mar" is March in English and Italian shorthand; the 5 belongs to the month that follows it.
   assert.equal(due("riunione mar 5 dic", NOW), at(2026, 12, 5, 9));

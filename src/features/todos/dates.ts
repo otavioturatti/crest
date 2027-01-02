@@ -16,6 +16,7 @@
 // - Not proposed: today with its time already gone, a date with a year that is past, a date that does not exist
 //   ("31 apr"). A date without a year that went by more than a week ago means next year; one from the last
 //   week is more likely a past event than next year's, so it is left alone.
+// - A weekday in front of a date ("monday 30 november") is part of it. When the two do not agree, nothing is proposed.
 // - Only the first phrase in the text counts.
 
 import { dayDiff, defaultDay, dueAt } from "./schedule.ts";
@@ -35,7 +36,7 @@ type Part = "morning" | "afternoon" | "evening";
 type DateSpec =
   | { k: "days"; n: number; part?: Part } // today = 0, tomorrow = 1, "in 3 days"
   | { k: "wd"; wd: number; next: boolean }
-  | { k: "cal"; d: number; mo: number; y?: number }
+  | { k: "cal"; d: number; mo: number; y?: number; wd?: number } // `wd`: the weekday written in front
   | { k: "eom" }
   | { k: "in"; ms: number }; // "in 2 hours": an instant, no time of day follows
 interface TimeSpec {
@@ -111,6 +112,7 @@ const MONTH_END = [["end", "of", "the", "month"], ["end", "of", "month"], ["fine
 const LEADS = words("on", "at", "by", "before", "until", "till", "due", "for", "the", "il", "entro", "per", "alle", "ore", "le");
 const CUES = words("at", "alle", "ore", "le");
 const FILLERS = words("the", "le");
+const DATE_ARTICLES = words("the", "il"); // "monday the 30th of november"
 
 // "in 2 hours", "tra 10 minuti".
 const DURATION_LEADS = words("in", "tra", "fra");
@@ -168,6 +170,27 @@ const dayNumber = (t?: Tok) => {
 };
 const yearAt = (t?: Tok) => (t?.joined && t.num && /^20\d\d$/.test(t.num) && !t.sfx ? Number(t.num) : undefined);
 
+/** "3 dec", "december 3rd 2027". */
+function readCalendar(ts: Tok[], p: number): { v: DateSpec & { k: "cal" }; to: number } | null {
+  // "3 dec", "3rd of december", "il 3 dicembre 2027".
+  let d = dayNumber(ts[p]), r = p + 1;
+  if (d && ts[r]?.joined && OF.has(ts[r].w)) r++;
+  const mo = d && ts[r]?.joined ? MONTHS.get(ts[r].w) : undefined;
+  if (d && mo) {
+    const y = yearAt(ts[r + 1]);
+    return { v: { k: "cal", d, mo, y }, to: r + (y ? 2 : 1) };
+  }
+  // "dec 3", "december 3rd 2027".
+  // Not when another month follows: in "mar 5 dic" the 5 belongs to dic.
+  const mo2 = MONTHS.get(ts[p].w);
+  d = dayNumber(ts[p + 1]);
+  if (mo2 && d && ts[p + 1].joined && !(ts[p + 2]?.joined && MONTHS.has(ts[p + 2].w))) {
+    const y = yearAt(ts[p + 2]);
+    return { v: { k: "cal", d, mo: mo2, y }, to: p + (y ? 3 : 2) };
+  }
+  return null;
+}
+
 function readDate(ts: Tok[], i: number, free: boolean): Hit<DateSpec> | null {
   const L = readLeads(ts, i, free);
   const p = L.to;
@@ -191,27 +214,17 @@ function readDate(ts: Tok[], i: number, free: boolean): Hit<DateSpec> | null {
     const wd = full ?? SHORT_WEEKDAYS.get(n.w);
     if (wd !== undefined) {
       const trail = !mod && ts[q + 1]?.joined && TRAIL_NEXT.has(ts[q + 1].w);
-      return hit({ k: "wd", wd, next: mod === "next" || !!trail }, q + (trail ? 2 : 1), full === undefined && !mod && !L.prep);
+      const weak = full === undefined && !mod && !L.prep;
+      const to = q + (trail ? 2 : 1);
+      // "monday 30 november", "venerdì 4 dicembre": the date says which one.
+      const c = ts[to]?.joined && DATE_ARTICLES.has(ts[to].w) ? to + 1 : to;
+      const cal = !weak && ts[c]?.joined ? readCalendar(ts, c) : null;
+      if (cal) return hit({ ...cal.v, wd }, cal.to);
+      return hit({ k: "wd", wd, next: mod === "next" || !!trail }, to, weak);
     }
   }
 
-  // "3 dec", "3rd of december", "il 3 dicembre 2027".
-  let d = dayNumber(k), r = p + 1;
-  if (d && ts[r]?.joined && OF.has(ts[r].w)) r++;
-  const mo = d && ts[r]?.joined ? MONTHS.get(ts[r].w) : undefined;
-  if (d && mo) {
-    const y = yearAt(ts[r + 1]);
-    return hit({ k: "cal", d, mo, y }, r + (y ? 2 : 1));
-  }
-  // "dec 3", "december 3rd 2027".
-  // Not when another month follows: in "mar 5 dic" the 5 belongs to dic.
-  const mo2 = MONTHS.get(k.w);
-  d = dayNumber(ts[p + 1]);
-  if (mo2 && d && ts[p + 1].joined && !(ts[p + 2]?.joined && MONTHS.has(ts[p + 2].w))) {
-    const y = yearAt(ts[p + 2]);
-    return hit({ k: "cal", d, mo: mo2, y }, p + (y ? 3 : 2));
-  }
-  return null;
+  return readCalendar(ts, p);
 }
 
 /** "2 hours", "2h", "an hour", "half an hour": minutes or hours as `ms`, days or weeks as `days`. */
@@ -344,14 +357,16 @@ function resolve(date: DateSpec | null, time: TimeSpec | null, now: number): num
       return dueAt(now, off, h, m);
     }
     case "cal": {
-      if (date.y) return future(atDate(date.y, date.mo, date.d, h, m));
+      // The date, unless it falls on another weekday than the one written.
+      const agreed = (y: number) => (date.wd === undefined || new Date(y, date.mo - 1, date.d).getDay() === date.wd ? atDate(y, date.mo, date.d, h, m) : null);
+      if (date.y) return future(agreed(date.y));
       const y = today.getFullYear();
       const cur = atDate(y, date.mo, date.d, h, m);
       // Within the last week, this year's or last year's: a past event, not next year's.
       const recent = (t: number | null) => t !== null && t <= now && dayDiff(now, t) >= -RECENT_DAYS;
       if (recent(cur) || recent(atDate(y - 1, date.mo, date.d, h, m))) return null;
-      if (cur !== null && cur > now) return cur;
-      return atDate(y + 1, date.mo, date.d, h, m); // null when it does not exist next year either (29 feb)
+      if (cur !== null && cur > now) return agreed(y);
+      return agreed(y + 1); // null when it does not exist next year either (29 feb)
     }
     case "eom": {
       for (let k = 0; k < 2; k++) {
