@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PAGE_MAX_ROWS, pageAfter } from "./panelModel.ts";
-import { drawn, inOrder, lastRows, openRows, pageRadios, runSwitch, sameAnswer, type SwitchTarget } from "./quickMemory.ts";
+import { drawn, inOrder, lastRows, openRows, pageRadios, runSwitch, sameAnswer, SWITCH_MS, type SwitchTarget } from "./quickMemory.ts";
 import { btView } from "./quickPages.ts";
 
 test("a quick page opens at the rows it asked for the last time, Wi-Fi at its one size", () => {
@@ -125,6 +125,52 @@ test("a refused switch notes why, reads the real state, then drops the state it 
   );
   assert.deepEqual(log, ["busy true", "fail denied", "reload", "busy false"]);
   assert.equal(drawn(target, "bluetooth", false), false);
+});
+
+test("a switch Windows never answers says so after SWITCH_MS and is free again, and its late answer notes nothing more (#302)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settled = () => new Promise(setImmediate);
+  const log: string[] = [];
+  let refuse!: (e: string) => void;
+  const job = new Promise<void>((_, reject) => (refuse = reject));
+  void runSwitch(job, { kind: "wifi", on: false }, async () => void log.push("reload"), (e) => log.push(`fail ${e}`), (busy) => log.push(`busy ${busy}`));
+  t.mock.timers.tick(SWITCH_MS - 1);
+  await settled();
+  assert.deepEqual(log, ["busy true"]);
+  t.mock.timers.tick(1);
+  await settled();
+  assert.deepEqual(log, ["busy true", "fail timeout", "reload", "busy false"]);
+  refuse("denied");
+  await settled();
+  assert.equal(log.length, 4);
+});
+
+test("a switch that worked is free after SWITCH_MS too when the read after it never ends, without a note (#302)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settled = () => new Promise(setImmediate);
+  const log: string[] = [];
+  void runSwitch(Promise.resolve(), null, () => new Promise(() => {}), (e) => log.push(`fail ${e}`), (busy) => log.push(`busy ${busy}`));
+  await settled();
+  assert.deepEqual(log, ["busy true"]);
+  t.mock.timers.tick(SWITCH_MS);
+  await settled();
+  assert.deepEqual(log, ["busy true", "busy false"]);
+});
+
+test("a switch that opens its page in Settings when refused does so only until SWITCH_MS: the user has gone on by then (#302)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settled = () => new Promise(setImmediate);
+  const log: string[] = [];
+  const flip = (job: Promise<void>) => runSwitch(job, null, async () => {}, (e) => log.push(`note ${e}`), () => {}, () => log.push("settings"));
+  await flip(Promise.reject("failed"));
+  assert.deepEqual(log, ["settings"]);
+  let refuse!: (e: string) => void;
+  void flip(new Promise((_, reject) => (refuse = reject)));
+  t.mock.timers.tick(SWITCH_MS);
+  await settled();
+  refuse("failed");
+  await settled();
+  assert.deepEqual(log, ["settings", "note timeout"]);
 });
 
 test("a switch's reload that a poll overtakes still lands before the state it asked for goes", async () => {

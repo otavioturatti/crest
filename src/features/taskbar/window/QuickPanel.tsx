@@ -54,7 +54,7 @@ export default function QuickPanel() {
   useEffect(() => void readToggles(), []);
   // A switch that fails opens its page in Settings, as the chip did before it could switch.
   const flip = (call: Promise<unknown>, page: "airplane" | "night" | "dnd", on: boolean, after: () => Promise<void>) =>
-    job.run(call.then(after, () => away(() => taskbar.settings(page))), { kind: page, on });
+    job.run(call.then(after), { kind: page, on }, () => away(() => taskbar.settings(page)));
   // The microphone's chip as the last open found it until the first read, as the radios.
   if (quick) hadMic = quick.micMuted !== null;
   const chips = quickChips({ wired, mic: hadMic });

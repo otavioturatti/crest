@@ -59,10 +59,14 @@ export type SwitchTarget = { kind: string; on: boolean };
 /** A switch's state as drawn: the one its command under way asks for, else the one read. */
 export const drawn = (target: SwitchTarget | null, kind: string, on: boolean): boolean => (target?.kind === kind ? target.on : on);
 
+/** How long a switch waits from its click on: a radio takes a second or two, and Windows may never answer (#302). */
+export const SWITCH_MS = 15_000;
+
 /**
  * Runs a switch's command (useSwitchJob): `set` marks it under way with the state it asks for, drawn at the click. After it (a failure
- * goes to `fail`) `reload` reads the real state, and only then does the target go: a switch Windows refused flips back with its note,
- * one that worked never flashes back before the read lands.
+ * goes to `refused`) `reload` reads the real state, and only then does the target go: a switch Windows refused flips back with its note,
+ * one that worked never flashes back before the read lands. SWITCH_MS after the click it is free in any case: a command still out by
+ * then goes to `fail` as "timeout", and nothing hears its late answer.
  */
 export function runSwitch(
   job: Promise<void>,
@@ -70,7 +74,17 @@ export function runSwitch(
   reload: () => Promise<void>,
   fail: (e: unknown) => void,
   set: (busy: boolean, target: SwitchTarget | null) => void,
+  refused = fail,
 ): Promise<void> {
   set(true, target);
-  return job.catch(fail).then(reload).catch(fail).finally(() => set(false, null));
+  let timer: ReturnType<typeof setTimeout>;
+  const over = new Promise<void>((done) => (timer = setTimeout(done, SWITCH_MS)));
+  return Promise.race([job, over.then(() => Promise.reject("timeout"))])
+    .catch((e) => (e === "timeout" ? fail(e) : refused(e)))
+    .then(() => Promise.race([reload(), over]))
+    .catch(fail)
+    .finally(() => {
+      clearTimeout(timer);
+      set(false, null);
+    });
 }

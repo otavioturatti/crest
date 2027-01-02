@@ -69,10 +69,10 @@ export function useQuick(on = true): [QuickState | null, () => Promise<void>, bo
  * A switch's command under way, the state it asks for (`target`, drawn from the click until the real state is read again: drawn()),
  * and what went wrong with the last one, shared by the switches of one view.
  */
-export type SwitchJob = { busy: boolean; target: SwitchTarget | null; note: string | null; run: (job: Promise<void>, target?: SwitchTarget) => void; fail: (e: unknown) => void };
+export type SwitchJob = { busy: boolean; target: SwitchTarget | null; note: string | null; run: (job: Promise<void>, target?: SwitchTarget, refused?: () => void) => void; fail: (e: unknown) => void };
 
 export function useSwitchJob(reload: () => Promise<void>): SwitchJob {
-  // A switch is off limits while its command runs (a radio can take a second or two), so a second click cannot repeat it.
+  // A switch is off limits while its command runs (a radio can take a second or two), for SWITCH_MS at most, so a second click cannot repeat it.
   const [running, setRunning] = useState<{ busy: boolean; target: SwitchTarget | null }>({ busy: false, target: null });
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef(0);
@@ -82,7 +82,8 @@ export function useSwitchJob(reload: () => Promise<void>): SwitchJob {
     window.clearTimeout(noteTimer.current);
     noteTimer.current = window.setTimeout(() => setNote(null), NOTE_MS);
   };
-  const run = (job: Promise<void>, target: SwitchTarget | null = null) => void runSwitch(job, target, reload, fail, (busy, target) => setRunning({ busy, target }));
+  const run = (job: Promise<void>, target: SwitchTarget | null = null, refused?: () => void) =>
+    void runSwitch(job, target, reload, fail, (busy, target) => setRunning({ busy, target }), refused);
   return { ...running, note, run, fail };
 }
 

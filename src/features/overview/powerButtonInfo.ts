@@ -17,11 +17,12 @@ export function powerButtonInfo(id: OverviewPowerAction) {
   return { icon: icons[id], label: label[id](), confirm: id !== "lock" && id !== "displayOff" };
 }
 
-/** What a rejected command says, by the codes of services.ts and quick.rs. */
+/** What a rejected command says, by the codes of services.ts, quick.rs and runSwitch. */
 export function failure(e: unknown): string {
   const code = String(e);
   if (code === "denied") return t("Vom System nicht erlaubt");
   if (code === "settings") return t("In den Windows-Einstellungen ändern");
+  if (code === "timeout") return t("Zeitüberschreitung");
   return t("Das hat nicht geklappt");
 }
 
