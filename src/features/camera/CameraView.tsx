@@ -6,6 +6,7 @@ import { settings, updateSettings, type Settings } from "../../settings/store";
 import { Button, Empty, Select } from "../../ui/controls";
 import { t } from "../../i18n";
 import { demo } from "../../dev/showcase-data";
+import { listedCamera, openCamera, realCamera } from "./pick";
 import { cameraProblem, type CameraProblem } from "./problem";
 
 const setCamera = (patch: Partial<Settings["camera"]>) => updateSettings((s) => ({ camera: { ...s.camera, ...patch } }));
@@ -24,6 +25,7 @@ export function CameraView() {
   // Bumped by "Try again" to open the camera once more.
   const [attempt, setAttempt] = useState(0);
   const [cams, setCams] = useState<MediaDeviceInfo[]>([]);
+  const [live, setLive] = useState<{ asked: string; id: string } | null>(null);
   const on = onScreen && !hidden;
 
   useEffect(() => windowShell.onHidden(setHidden), []);
@@ -37,18 +39,21 @@ export function CameraView() {
     let stream: MediaStream | null = null;
     let gone = false;
     const stop = (s: MediaStream) => s.getTracks().forEach((track) => track.stop());
-    // `ideal`, not `exact`: a remembered camera that was unplugged falls back to another one.
-    const constraints = { video: cfg.deviceId ? { deviceId: { ideal: cfg.deviceId } } : true, audio: false };
-    navigator.mediaDevices
-      .getUserMedia(constraints)
+    openCamera((c) => navigator.mediaDevices.getUserMedia(c), cfg.deviceId)
       .then(async (s) => {
         if (gone) return stop(s);
         stream = s;
+        // Device names are only readable once access was granted.
+        const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+        if (gone) return;
+        setCams(all);
+        const id = s.getVideoTracks()[0]?.getSettings().deviceId;
+        const real = cfg.deviceId ? null : realCamera(all, id);
+        // Remembered like a choice, so a phone is asked for its camera once at most; this effect then runs again with it.
+        if (real) return setCamera({ deviceId: real });
+        setLive({ asked: cfg.deviceId, id: id ?? cfg.deviceId });
         if (video.current) video.current.srcObject = s;
         setProblem(null);
-        // Device names are only readable once access was granted.
-        const all = await navigator.mediaDevices.enumerateDevices();
-        if (!gone) setCams(all.filter((d) => d.kind === "videoinput"));
       })
       .catch((e: unknown) => !gone && setProblem(cameraProblem(e)));
     return () => {
@@ -58,14 +63,12 @@ export function CameraView() {
     };
   }, [on, cfg.deviceId, attempt]);
 
-  const current = cams.some((c) => c.deviceId === cfg.deviceId) ? cfg.deviceId : (cams[0]?.deviceId ?? "");
-
   return (
     <div className="flex h-full flex-col px-4 pt-1 pb-3">
       <HeaderActions>
         {cams.length > 1 && (
           <Select
-            value={current}
+            value={listedCamera(live, cfg.deviceId)}
             width="w-40"
             options={cams.map((c, i) => ({ value: c.deviceId, label: c.label || t("Kamera {n}", { n: i + 1 }) }))}
             onChange={(deviceId) => setCamera({ deviceId })}

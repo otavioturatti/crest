@@ -204,7 +204,7 @@ Reminders to rest your eyes and take longer breaks, off by default: switch them 
 
 ## Camera
 
-A mirror for checking your hair and the light before a call, off by default. The tool shows the webcam picture, mirrored unless you turn that off in its header, and with several cameras a menu there picks one, which Crest remembers. The camera is on only while the tool is on screen: switching tools, closing the notch or hiding Crest turns it off. The picture is never recorded, saved or sent, and Crest's own use does not light the camera privacy dot. If Windows blocks the camera, the tool says where to allow it (Settings, Privacy & security, Camera), and it tells you when another app is holding the camera.
+A mirror for checking your hair and the light before a call, off by default. The tool shows the webcam picture, mirrored unless you turn that off in its header, and with several cameras a menu there picks one, which Crest remembers. Until you pick, a real camera comes before a virtual one, such as a phone that Windows offers as a webcam ([#336](https://github.com/andrealo20/crest/issues/336)). If the one you picked is not there, another opens, the menu names it, and Crest keeps your choice for the next time. The camera is on only while the tool is on screen: switching tools, closing the notch or hiding Crest turns it off. The picture is never recorded, saved or sent, and Crest's own use does not light the camera privacy dot. If Windows blocks the camera, the tool says where to allow it (Settings, Privacy & security, Camera), and it tells you when another app is holding the camera.
 
 ## Prompter
 
