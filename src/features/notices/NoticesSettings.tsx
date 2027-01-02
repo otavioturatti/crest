@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { settings, updateSettings } from "../../settings/store";
 import { Button, Group, Row, Segmented, Switch, TextField } from "../../ui/controls";
-import { t } from "../../i18n";
+import { lang, t } from "../../i18n";
+import { CHAT_ID, chatName } from "./chat.model";
 import { update } from "../../lib/update";
 import { minutes, ruleFor, type NoticeRule, type NoticeSettings } from "./rules";
 import { AppSound, SoundRows } from "./SoundRows";
@@ -67,6 +68,11 @@ export function NoticeSwitches() {
           </div>
         </Row>
       )}
+      {n.enabled && !isLinux && (
+        <Row icon="notifications_active" label={t("WeChat-Blase")} hint={t("Zeigt das App-Symbol, wenn das Fenster blinkt")}>
+          <Switch label={t("WeChat-Blase")} checked={n.chatBubbles} onChange={(chatBubbles) => patch(() => ({ chatBubbles }))} />
+        </Row>
+      )}
       {/* The Store build cannot change Windows' settings (banners.rs). */}
       {n.enabled && n.windows && !store && !isLinux && (
         <Row icon="notifications_off" label={t("Windows-Banner ausblenden")} hint={t("Mitteilungen erscheinen nur in Crest und bleiben in der Mitteilungszentrale von Windows")}>
@@ -82,7 +88,7 @@ export function NoticesSettings() {
   const n = settings.use().notices;
   const status = sourceStatus.use();
   const store = update.use().store;
-  const apps = Object.entries(n.apps).sort((a, b) => a[1].localeCompare(b[1]));
+  const apps = Object.entries(n.apps).map(([id, name]) => [id, id === CHAT_ID ? chatName(lang()) : name] as const).sort((a, b) => a[1].localeCompare(b[1]));
 
   return (
     <>

@@ -2025,6 +2025,17 @@ export async function openMeetingLink(url: string): Promise<void> {
 
 // ---------- Live notices (src-tauri/src/notices.rs) ----------
 
+/** A Windows attention signal has no message text. It complements, rather than replaces, the toast source. */
+export const chatAttention = {
+  configure: (on: boolean): Promise<void> => isNative && !noWinApis ? invoke("chat_attention_configure", { on }) : Promise.resolve(),
+  open: (): Promise<boolean> => isNative && !noWinApis
+    ? invoke("chat_attention_open").then(() => true, () => false)
+    : Promise.resolve(!isNative),
+  onSignal: async (handler: () => void): Promise<void> => {
+    if (isNative && !noWinApis) await listen("chat-attention://signal", handler);
+  },
+};
+
 /** One notice from Windows or crest-notify, before the history gives it an id. */
 export type IncomingNotice = Omit<import("../features/notices/history").Notice, "id">;
 

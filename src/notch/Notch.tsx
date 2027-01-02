@@ -41,6 +41,8 @@ import { limits, sizeFor, toPageCss } from "../features/window/panelSize";
 import { HeaderButton, ToolScope, activeTool, headerSlot } from "./header";
 import { sizeExtra, sizeOverride } from "./size";
 import { NotchShape, ShapeHeight } from "./NotchShape";
+import { ChatBubble } from "./ChatBubble";
+import { chatBubbleRoom, chatBubbleSize } from "./chatBubbleGeometry";
 import { rideGap, RIDE_START, type Ride } from "./ride";
 import type { GlassMode } from "./glass/GlassLayer";
 import { barInk, barRect, barRide, useBarDrop, usePlainDrop } from "./glass/bar";
@@ -70,7 +72,7 @@ import { holdOpen, notchOpen, pinned, togglePin, useNotchState, visited, type No
 import { lang, t, type Language } from "../i18n";
 import { timer, useSecondTick } from "../features/timer/store";
 import { dueTasks } from "../features/todos/store";
-import { asks, popping } from "../features/notices/store";
+import { asks, chatPopping, popping, setChatRoom } from "../features/notices/store";
 import { powerRefused, powerTimer, powerWarning, refusalTold } from "../features/overview/store";
 import { POWER_TIMER_WARN_SHOW_MS } from "../features/overview/powerTimer";
 import { selectionPanelClears } from "../features/translate/card";
@@ -427,9 +429,14 @@ export function Notch() {
   const bare = bareNotch(windowHidden, noticeOut);
   const transition = useTransitionFor(status, shape, exact, bare);
   const topValue = useSpringTop(top, transition, drag.dragging);
+  const chat = chatPopping.use();
+  const chatRoom = chatBubbleRoom(viewW, area.width, drag.offset, isNative) - 4;
+  const chatAllowed = status !== "open" && !side && !idleLine && !lineShape && !windowHidden && !hiddenForFullscreen && !editing && !focus && !drag.dragging;
+  const chatFits = chatAllowed && chatBubbleSize(shape.h, chatRoom - shape.w / 2) !== null;
+  useLayoutEffect(() => setChatRoom(chatFits), [chatFits]);
   // The pet's nest stands beside the closed shape, its top a little below the shape's (topValue: as padding or margin, the shape's top).
   const pet = closedSettings.pet;
-  const nestShown = !!pet.id && status !== "open" && !lineShape && !hiddenForFullscreen && !editing && !focus;
+  const nestShown = !!pet.id && status !== "open" && !lineShape && !hiddenForFullscreen && !editing && !focus && !(pet.side === "right" && chatFits && chat);
   const nestTop = useTransform(topValue, (v) => v + 4);
 
   // "Follow the cursor" and "All monitors" (monitor.ts) move the notch only while it is closed, not dragged and not recording.
@@ -801,6 +808,9 @@ export function Notch() {
           hangs={bridged}
           hud={hud && themes.glassAlerts}
           plus={plusDock}
+          accessory={(width, height) => chatAllowed && (
+            <ChatBubble notice={chatFits ? chat : null} width={width} height={height} room={chatRoom} edge={edge} top={topValue} />
+          )}
         >
           {/* The closed parts keep the dark tokens on the black notch whatever the theme (src/features/themes), and their order on screen in any language. */}
           <div data-theme-ink dir="ltr" className="contents" style={{ ...closedInk, ...closedGlass, ...(inkFade && { transition: CLOSED_INK_FADE }) }}>

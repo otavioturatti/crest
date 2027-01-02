@@ -68,6 +68,8 @@ mod notch_strip;
 mod notice_sound;
 #[cfg(windows)]
 mod notices;
+#[cfg(windows)]
+mod chat_attention;
 mod notify_wire;
 #[cfg(windows)]
 mod osd;
@@ -188,6 +190,7 @@ pub(crate) fn own_page(url: &tauri::Url) -> bool {
 const SETTINGS_DENIED: &[&str] = &[
     "display_apply", "keyboard_focus", "set_hit_rect", "set_overlay_rect", "set_pet_rect", "set_pinned", "set_passthrough", "notch_pointer", "memory_low", "hotkeys_apply",
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
+    "chat_attention_configure", "chat_attention_open",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
     "mirror_picture_set", "glass_backdrop", "glass_live_start", "glass_live_stop", "glass_live_exclude", "display_alert",
     "timer_window_open", "taskbar_apply", "taskbar_hit_rects", "taskbar_window", "taskbar_release", "taskbar_panel", "taskbar_ask",
@@ -994,6 +997,10 @@ pub fn run() {
             romanize::lyrics_dict_download,
             romanize::lyrics_dict_remove,
             #[cfg(windows)]
+            chat_attention::chat_attention_configure,
+            #[cfg(windows)]
+            chat_attention::chat_attention_open,
+            #[cfg(windows)]
             notices::notices_configure,
             #[cfg(windows)]
             notices::notices_status,
@@ -1224,6 +1231,7 @@ fn on_exit(app: &AppHandle) {
     capture::finish_on_exit(app);
     osd::set(false, false);
     power::keep_awake_stop();
+    chat_attention::stop();
     // Nothing pops notices up once Crest is gone; the next start hides the banners again.
     banners::restore();
     vault::clear_on_exit();

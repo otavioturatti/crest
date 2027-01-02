@@ -31,6 +31,7 @@ interface Props {
   plus?: boolean;
   /** The closed fill instead of the closed notch's: the line's own colour (collapsed.ts lineFill). */
   fill?: string;
+  accessory?: (width: MotionValue<number>, height: MotionValue<number>) => ReactNode;
   children?: ReactNode;
 }
 
@@ -104,6 +105,7 @@ export function NotchShape(props: Props) {
         ["--shape" as string]: glass === "shown" && (elevated || look === "closed") ? "transparent" : elevated ? "var(--color-notch)" : (fill ?? "var(--notch-closed)"),
       }}
     >
+      {props.accessory?.(wPx, hPx)}
       {/* Under the ears and the shadow like the shape's own colour, so its ears crossfade with --shape too. */}
       {glass !== "off" && <GlassLayer mode={glass} look={look} w={wPx} h={hPx} r={r} ear={ear} rt={rt} top={top} target={geometry} hangs={hangs} hud={hud} plus={plus} />}
       <motion.span
