@@ -8,11 +8,11 @@ export type Decor = { id: number; progress: Progress | null; overlay: string | n
 
 /**
  * What a button shows of its windows' decorations: the overlay of the window in front if it has one, else of the first window that
- * has one; the progress of the first window that has one. A pinned app with no window has neither.
+ * has one, and none with the `badges` switched off; the progress of the first window that has one. A pinned app with no window has neither.
  */
-export function buttonDecor(windows: Pick<Win, "id">[], decor: Record<number, Decor>, active: number | null): { overlay: { img: string; tip: string } | null; progress: Progress | null } {
+export function buttonDecor(windows: Pick<Win, "id">[], decor: Record<number, Decor>, active: number | null, badges: boolean): { overlay: { img: string; tip: string } | null; progress: Progress | null } {
   const of = windows.flatMap((w) => decor[w.id] ?? []);
-  const shows = of.find((d) => d.id === active && d.overlay) ?? of.find((d) => d.overlay);
+  const shows = badges ? (of.find((d) => d.id === active && d.overlay) ?? of.find((d) => d.overlay)) : undefined;
   return { overlay: shows?.overlay ? { img: shows.overlay, tip: shows.tip } : null, progress: of.find((d) => d.progress)?.progress ?? null };
 }
 

@@ -2108,6 +2108,8 @@
  "Mittlere Maustaste": "中クリック",
  "Neue Instanz": "新しいインスタンス",
  "Anzahl der Fenster zeigen": "ウィンドウの数を表示",
+ "Abzeichen auf Apps zeigen": "アプリにバッジを表示",
+ "Zum Beispiel die Zahl ungelesener Nachrichten": "未読メッセージの数など",
  "{name}, {n} Fenster": "{name}、{n} 個のウィンドウ",
  "Mausrad ändert die Lautstärke": "マウスホイールで音量を変更",
  "Über einer App ihre eigene, sonst die von Windows. Über Status immer": "アプリの上ではそのアプリの音量、それ以外では Windows の音量。ステータスの上では常に",

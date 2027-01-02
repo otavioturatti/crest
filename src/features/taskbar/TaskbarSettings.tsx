@@ -373,7 +373,7 @@ function ItemIcon({ id }: { id: BarItem }) {
  * 3 s), and an empty answer leaves it.
  */
 export function TaskbarApps() {
-  const { pinned: saved, endTask, combine, middleClick, windowCount, allDesktops } = settings.use().taskbar;
+  const { pinned: saved, endTask, combine, middleClick, windowCount, appBadges, allDesktops } = settings.use().taskbar;
   const pinned = saved ?? [];
   const [confirm, setConfirm] = useState(false);
   const [outcome, setOutcome] = useState<"none" | "failed" | null>(null);
@@ -465,6 +465,9 @@ export function TaskbarApps() {
       </Row>
       <Row icon="numbers" label={t("Anzahl der Fenster zeigen")}>
         <Switch label={t("Anzahl der Fenster zeigen")} checked={windowCount} onChange={(on) => setTaskbar({ windowCount: on })} />
+      </Row>
+      <Row icon="notifications" label={t("Abzeichen auf Apps zeigen")} hint={t("Zum Beispiel die Zahl ungelesener Nachrichten")}>
+        <Switch label={t("Abzeichen auf Apps zeigen")} checked={appBadges} onChange={(on) => setTaskbar({ appBadges: on })} />
       </Row>
     </Group>
   );

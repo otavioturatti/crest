@@ -2108,6 +2108,8 @@
  "Mittlere Maustaste": "Середня кнопка миші",
  "Neue Instanz": "Новий екземпляр",
  "Anzahl der Fenster zeigen": "Показувати кількість вікон",
+ "Abzeichen auf Apps zeigen": "Показувати значки сповіщень на програмах",
+ "Zum Beispiel die Zahl ungelesener Nachrichten": "Наприклад, кількість непрочитаних повідомлень",
  "{name}, {n} Fenster": "{name}, вікон: {n}",
  "Mausrad ändert die Lautstärke": "Коліщатко миші змінює гучність",
  "Über einer App ihre eigene, sonst die von Windows. Über Status immer": "Над програмою — її гучність, інакше — гучність Windows. Над «Статусом» — завжди",

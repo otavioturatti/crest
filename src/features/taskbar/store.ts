@@ -56,6 +56,7 @@ export function startTaskbar() {
   let keys: boolean | null = null;
   let desktops: boolean | null = null;
   let ends: boolean | null = null;
+  let badges: boolean | null = null;
   let keysQueue = Promise.resolve();
   let queue = Promise.resolve();
   let seeded = false;
@@ -87,7 +88,7 @@ export function startTaskbar() {
       });
   };
   const sync = () => {
-    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, hideAlways, allScreens, appsOn, position, allDesktops, endTask, keepClear } = settings.get().taskbar;
+    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, hideAlways, allScreens, appsOn, position, allDesktops, endTask, appBadges, keepClear } = settings.get().taskbar;
     const wantTray = trayOnBar(settings.get().taskbar.zones);
     // Outside the queue: a flag the display poll reads, which never waits for a bar to be built or taken down.
     if (`${autoHide}|${activeScreenOnly}|${hideAlways}` !== hides) {
@@ -108,6 +109,11 @@ export function startTaskbar() {
     if (endTask !== ends) {
       ends = endTask;
       void taskbar.endTask(endTask).catch(() => {});
+    }
+    // Likewise, whether the bars show the apps' badges: Rust reads those of Store apps only then.
+    if (appBadges !== badges) {
+      badges = appBadges;
+      void taskbar.badgesOn(appBadges).catch(() => {});
     }
     // Likewise, whether a zone holds the tray: Rust runs the spy while it does and the bar is on, so the bar turned off stops the
     // spy in Rust after Windows' taskbar is back (mod.rs `stop`), and the tray taken off stops it here, giving Explorer every icon back.

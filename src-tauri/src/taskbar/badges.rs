@@ -2,10 +2,11 @@
 //! draws on their buttons and no API lets another program read: the new Outlook, Teams, Viber, Slack and other Store apps.
 //!
 //! Windows keeps them in the user's notification database (`wpndatabase.db`, SQLite in WAL mode, owned by WpnUserService). While
-//! the bar runs, a thread watches that folder; half a second after its writes stop, and once a minute in case a change went
-//! unnoticed, it compares the database's and its WAL's size and last-write time with those of its last copy. Only when they
-//! differ, or ten minutes after that copy, does it copy both into a folder of Crest's own, read the badges from the copy and
-//! delete it: the files are a few MB, and copying them every minute would write GBs a day for data that rarely changes.
+//! the bar runs, and unless its badges are switched off (#335), a thread watches that folder; half a second after its writes
+//! stop, and once a minute in case a change went unnoticed, it compares the database's and its WAL's size and last-write time
+//! with those of its last copy. Only when they differ, or ten minutes after that copy, does it copy both into a folder of Crest's
+//! own, read the badges from the copy and delete it: the files are a few MB, and copying them every minute would write GBs a day
+//! for data that rarely changes.
 //! The live files are only ever opened for reading with every kind of sharing allowed, so the service never meets a lock of
 //! Crest's: a SQLite reader on the live files would write its read marks into their -shm and could hold back a checkpoint.
 //! Windows' own SQLite (winsqlite3.dll) reads the copy; without it there are no badges. The bars get `taskbar://badges`, the
@@ -14,6 +15,7 @@
 use std::collections::BTreeMap;
 use std::ffi::{c_void, CString};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
@@ -57,6 +59,8 @@ struct Row {
     arrival: i64,
 }
 
+/// Settings → Taskbar → Show badges on apps, once the notch has said so: until then nothing is read.
+static WANTED: AtomicBool = AtomicBool::new(false);
 /// The thread's stop event, as a number (a HANDLE does not cross threads), and the thread.
 static WATCH: Mutex<Option<(isize, JoinHandle<()>)>> = Mutex::new(None);
 /// What the bars last heard.
@@ -112,10 +116,11 @@ fn folder() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Microsoft\Windows\Notifications"))
 }
 
-/// Starts watching the badges (mod.rs `start`, with the bar).
+/// Starts watching the badges while the bar runs and shows them (mod.rs `start`, `taskbar_badges_on`).
 pub(crate) fn watch(app: &AppHandle) {
     let mut watch = WATCH.lock().unwrap_or_else(|e| e.into_inner());
-    if watch.is_some() {
+    // Asked under the lock: a bar or a switch that goes off meanwhile then finds this thread to end.
+    if watch.is_some() || !WANTED.load(Ordering::SeqCst) || !super::running() {
         return;
     }
     let Ok(stop) = (unsafe { CreateEventW(None, true, false, None) }) else { return };
@@ -124,7 +129,7 @@ pub(crate) fn watch(app: &AppHandle) {
     *watch = Some((stop, std::thread::spawn(move || run(&app, HANDLE(stop as _)))));
 }
 
-/// Stops watching (mod.rs `stop`): returns once the thread has ended, which it does at once unless a read is under way.
+/// Stops watching (mod.rs `stop`, `taskbar_badges_on`): returns once the thread has ended, which it does at once unless a read is under way.
 pub(crate) fn unwatch() {
     let Some((stop, thread)) = WATCH.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
     let stop = HANDLE(stop as _);
@@ -185,9 +190,29 @@ fn tell(app: &AppHandle) {
         }
         sent.clone_from(&now);
     }
+    send(app, &now);
+}
+
+fn send(app: &AppHandle, badges: &BTreeMap<String, Badge>) {
     for (label, _) in super::screens::all() {
-        let _ = app.emit_to(label, "taskbar://badges", &now);
+        let _ = app.emit_to(label, "taskbar://badges", badges);
     }
+}
+
+/// From the notch. Off the runtime's threads, as a stop waits for a read under way.
+#[tauri::command]
+pub async fn taskbar_badges_on(on: bool, app: AppHandle) {
+    WANTED.store(on, Ordering::SeqCst);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        if on {
+            watch(&app);
+        } else {
+            unwatch();
+            // The bars forget theirs, or a badge gone meanwhile would be back with the switch.
+            send(&app, &BTreeMap::new());
+        }
+    })
+    .await;
 }
 
 /// The badges for a bar page that has just loaded; `taskbar://badges` brings each change.

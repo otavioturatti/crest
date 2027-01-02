@@ -197,7 +197,7 @@ const SETTINGS_DENIED: &[&str] = &[
     "taskbar_bt_devices", "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_pick_icon", "taskbar_own_pins_keep",
     "display_rescale", "taskbar_input", "taskbar_inputs", "taskbar_input_set", "taskbar_app_volume", "taskbar_spread", "taskbar_jump_list", "taskbar_jump_open", "taskbar_recent",
     "taskbar_keys", "taskbar_focus", "taskbar_recycle", "taskbar_recycle_do", "taskbar_all_desktops", "taskbar_window_menu", "taskbar_arrange",
-    "taskbar_window_order", "taskbar_end_task", "taskbar_decor", "taskbar_decor_images", "taskbar_badges", "taskbar_disks", "taskbar_disk_open",
+    "taskbar_window_order", "taskbar_end_task", "taskbar_decor", "taskbar_decor_images", "taskbar_badges", "taskbar_badges_on", "taskbar_disks", "taskbar_disk_open",
     "taskbar_disk_scan", "taskbar_disk_scan_stop", "screentime_set", "wallpaper_set", "wallpaper_step", "wallpaper_fit", "wallpaper_folder",
     "wallpaper_pack_download", "wallpaper_pack_remove", "taskbar_desktop_icons", "taskbar_desktop_icons_set", "taskbar_eject", "taskbar_hotspot",
     "taskbar_hotspot_set", "taskbar_toggles", "taskbar_airplane_set", "taskbar_night_set", "taskbar_dnd_set", "quick_night_light",
@@ -220,7 +220,7 @@ const SETTINGS_DENIED: &[&str] = &[
 /// there whole: the Depot's accounts (never a key's value), Agents, Colour's picker, the Clipboard's history, Ask's chat, the Launcher's
 /// apps, the Recorder (sound only, capture/mod.rs `capture_start`), Screen Time's days (`screentime_days`, never recording or deleting them) and Wallpapers'
 /// pictures, folder and download (wallpaper.rs). Its settings reach Rust only through the notch (`taskbar_apply`, `taskbar_auto_hide`,
-/// `taskbar_tray_on`, `taskbar_spread`, `taskbar_all_desktops`, `taskbar_end_task`).
+/// `taskbar_tray_on`, `taskbar_spread`, `taskbar_all_desktops`, `taskbar_end_task`, `taskbar_badges_on`).
 const TASKBAR_ALLOWED: &[&str] = &[
     "taskbar_hit_rects", "taskbar_windows", "taskbar_window", "taskbar_icons", "taskbar_release", "launcher_open", "launcher_icons",
     "taskbar_tray", "taskbar_tray_images", "taskbar_tray_click", "taskbar_tray_native", "taskbar_tray_native_available", "taskbar_decor", "taskbar_decor_images", "taskbar_badges",
@@ -872,6 +872,8 @@ pub fn run() {
             taskbar::tasks::taskbar_all_desktops,
             #[cfg(windows)]
             taskbar::tasks::taskbar_end_task,
+            #[cfg(windows)]
+            taskbar::badges::taskbar_badges_on,
             #[cfg(windows)]
             taskbar::tasks::taskbar_window_menu,
             #[cfg(windows)]
@@ -1836,6 +1838,7 @@ mod tests {
         // Windows of every desktop: a setting, so the notch's alone.
         assert!(ok("notch", "taskbar_all_desktops") && !ok("taskbar", "taskbar_all_desktops") && !ok("settings", "taskbar_all_desktops"));
         assert!(ok("notch", "taskbar_end_task") && !ok("taskbar", "taskbar_end_task") && !ok("settings", "taskbar_end_task"));
+        assert!(ok("notch", "taskbar_badges_on") && !ok("taskbar", "taskbar_badges_on") && !ok("settings", "taskbar_badges_on"));
         // The input language and its menu are the bars' own: drawn by the main one, read by any as it starts.
         for c in ["taskbar_input", "taskbar_inputs", "taskbar_input_set"] {
             assert!(ok("taskbar-1", c) && ok("taskbar", c) && !ok("settings", c), "{c}");

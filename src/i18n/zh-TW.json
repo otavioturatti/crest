@@ -2108,6 +2108,8 @@
 "Mittlere Maustaste": "滑鼠中鍵",
 "Neue Instanz": "新執行個體",
 "Anzahl der Fenster zeigen": "顯示視窗數量",
+"Abzeichen auf Apps zeigen": "在應用程式上顯示徽章",
+"Zum Beispiel die Zahl ungelesener Nachrichten": "例如未讀訊息的數量",
 "{name}, {n} Fenster": "{name}，{n} 個視窗",
 "Mausrad ändert die Lautstärke": "滑鼠滾輪調整音量",
 "Über einer App ihre eigene, sonst die von Windows. Über Status immer": "在應用程式上方調整該程式音量，其餘位置調整 Windows 音量；在「狀態」上方則一律調整",

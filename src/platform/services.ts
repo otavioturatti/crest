@@ -1756,6 +1756,8 @@ export const taskbar = {
   allDesktops: (on: boolean): Promise<void> => (isNative ? invoke("taskbar_all_desktops", { on }) : Promise.resolve()),
   /** Whether Rust lets a bar end an app (End task in the app menu). The notch only. */
   endTask: (on: boolean): Promise<void> => (isNative ? invoke("taskbar_end_task", { on }) : Promise.resolve()),
+  /** Whether Rust reads the badges Store apps send while the bar is on. The notch only. */
+  badgesOn: (on: boolean): Promise<void> => (isNative ? invoke("taskbar_badges_on", { on }) : Promise.resolve()),
   /** The Recycle Bin's count, null when Windows could not say; `fresh` reads the bin again first (recycle.rs). A sample in the dev server. */
   recycle: (fresh = false): Promise<RecycleBin | null> => (isNative ? invoke<RecycleBin | null>("taskbar_recycle", { fresh }) : Promise.resolve({ items: 23, bytes: 412_000_000 })),
   /** A new count each time the shell reports a change in the bin, while a bar watches it; to the primary bar and the notch. */

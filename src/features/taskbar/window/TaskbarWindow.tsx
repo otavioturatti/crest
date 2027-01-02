@@ -113,7 +113,7 @@ const beside = (e: { target: EventTarget }) => !(e.target as Element).closest("b
  */
 export function TaskbarWindow() {
   const s = settings.use();
-  const { zones: saved, height, iconSize, pinned, shape, trayShown, combine, flashing, middleClick, windowCount, wheelVolume, marks, startIcon } = s.taskbar;
+  const { zones: saved, height, iconSize, pinned, shape, trayShown, combine, flashing, middleClick, windowCount, appBadges, wheelVolume, marks, startIcon } = s.taskbar;
   // The site's demo lays the bar over its own page and keeps the bottom.
   const edge = barEdgeNow();
   // Without the buttons whose tool cannot open: the notch opens its first tool in place of one switched off there (widgets.ts toolShown).
@@ -757,8 +757,8 @@ export function TaskbarWindow() {
             </Item>
           );
         }
-        const d = buttonDecor(b.windows, decor, active);
-        const badge = appBadge(b, badges);
+        const d = buttonDecor(b.windows, decor, active, appBadges);
+        const badge = appBadge(b, appBadges ? badges : {});
         const shown = badgeShown(badge, !!(d.overlay && decorPics[d.overlay.img]));
         const overlay = shown.overlay && d.overlay && decorPics[d.overlay.img];
         const badgeText = typeof badge === "number" ? t(badge === 1 ? "{n} Mitteilung" : "{n} Mitteilungen", { n: badge }) : badge === null ? null : t("Abzeichen der App");

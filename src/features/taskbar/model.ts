@@ -106,6 +106,8 @@ export interface TaskbarSettings {
   middleClick: "new" | "close" | "none";
   /** A small count of its windows on an app with two or more. */
   windowCount: boolean;
+  /** The badges apps put on their button, such as the number of unread messages (#335); not their progress, which always shows. */
+  appBadges: boolean;
   /** The wheel over the whole bar changes the volume: an app's own over its button, Windows' elsewhere (over Stato it always does). */
   wheelVolume: boolean;
   /** The battery's percentage after it, in Stato and the Battery widget's Classic version. */
@@ -207,6 +209,7 @@ export const TASKBAR_DEFAULTS: TaskbarSettings = {
   flashing: true,
   middleClick: "new",
   windowCount: false,
+  appBadges: true,
   wheelVolume: false,
   batteryPercent: true,
   statusIcons: { net: "apple", sound: "apple", battery: "apple" },
@@ -377,6 +380,7 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
     flashing: s.flashing !== false,
     middleClick: s.middleClick === "close" || s.middleClick === "none" ? s.middleClick : "new",
     windowCount: s.windowCount === true,
+    appBadges: s.appBadges !== false,
     wheelVolume: s.wheelVolume === true,
     batteryPercent: s.batteryPercent !== false,
     statusIcons: statusIcons(s.statusIcons, s.statusStyle),

@@ -292,6 +292,10 @@ test("Windows' buttons stay where they were put, once each, and an unknown one i
   assert.equal(Object.values(TASKBAR_DEFAULTS.zones).flat().some((id) => id.startsWith("sys:")), false); // opt-in: an update adds none
 });
 
+test("the apps' badges show until they are switched off (#335)", () => {
+  assert.deepEqual([{}, { appBadges: false }, { appBadges: 0 }].map((s) => normalizeTaskbar(s).appBadges), [true, false, true]);
+});
+
 test("a double click on the empty bar does nothing at first, and junk is repaired", () => {
   assert.equal(normalizeTaskbar({}).emptyDouble, "none");
   assert.deepEqual([normalizeTaskbar({}).flashing, normalizeTaskbar({}).middleClick, normalizeTaskbar({}).windowCount], [true, "new", false]);
